@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIDIMap icon mockups</title>
+<style>
+  :root { --bg: #0a0a0a; --panel: #111; --line: #262626; --txt: #e8e2d4; --txt-2: #a39d90; --hot: #e8a84c; --live: #ff5a45; --run: #4ade80; }
+  body { margin: 0; background: var(--bg); color: var(--txt); font: 12px/1.5 "SF Mono", ui-monospace, Menlo, monospace; letter-spacing: .04em; text-transform: lowercase; padding: 28px 32px; }
+  h1 { font-size: 13px; letter-spacing: .3em; color: var(--hot); font-weight: normal; margin: 0 0 4px; }
+  p.lead { color: var(--txt-2); margin: 0 0 24px; max-width: 70em; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .grid.four { grid-template-columns: repeat(4, 1fr); }
+  #round2 { padding-bottom: 8px; }
+  .card { border: 1px solid var(--line); padding: 16px; background: var(--panel); }
+  .card h2 { font-size: 12px; font-weight: normal; margin: 0 0 2px; }
+  .card h2 b { color: var(--hot); font-weight: normal; margin-right: 8px; }
+  .card p { color: var(--txt-2); margin: 0 0 12px; min-height: 3em; }
+  .sizes { display: flex; align-items: flex-end; gap: 18px; }
+  .sizes svg { display: block; }
+  .dock { margin-top: 26px; display: inline-flex; gap: 10px; padding: 8px 14px; border-radius: 22px; background: rgba(60,60,60,.55); border: 1px solid #444; }
+  .dock svg { width: 64px; height: 64px; }
+  .dock .other { width: 64px; height: 64px; border-radius: 15px; background: linear-gradient(#ddd, #999); opacity: .35; }
+  .dockrow { margin-top: 26px; color: var(--txt-2); }
+</style>
+</head>
+<body>
+<h1>midimap · app icon</h1>
+<p class="lead">six directions in drift's look (near-black, amber, precise lines), on the macOS icon shape. each at full size, dock size (64) and the smallest size macOS uses (32). pick one (or a mix) and i'll make the real icon for the launcher and the app's dock icon.</p>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+    <linearGradient id="bgg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#171513"/><stop offset="1" stop-color="#050505"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1d0c"/><stop offset=".55" stop-color="#0b0906"/></linearGradient>
+
+    <!-- shared body -->
+    <g id="body"><rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bgg)"/><rect x="100.5" y="100.5" width="823" height="823" rx="185" fill="none" stroke="#3a3530" stroke-width="3"/></g>
+
+    <!-- 1. therefore: the ∴ of the wordmark -->
+    <g id="i1">
+      <use href="#body"/>
+      <g clip-path="url(#sq)" stroke="#2a2621" stroke-width="2">
+        <path d="M100 312H924M100 512H924M100 712H924M312 100V924M512 100V924M712 100V924"/>
+      </g>
+      <circle cx="512" cy="352" r="78" fill="#e8a84c"/>
+      <circle cx="352" cy="652" r="78" fill="#e8a84c"/>
+      <circle cx="672" cy="652" r="78" fill="#ff5a45"/>
+    </g>
+
+    <!-- 2. midi socket as a map: the 5-pin DIN, its pins joined by a run -->
+    <g id="i2">
+      <use href="#body"/>
+      <circle cx="512" cy="512" r="282" fill="none" stroke="#e8a84c" stroke-width="30"/>
+      <rect x="482" y="772" width="60" height="44" fill="#121110"/>
+      <path d="M318 512 L374 374 L512 318 L650 374 L706 512" fill="none" stroke="#4ade80" stroke-width="18" stroke-linejoin="round" stroke-dasharray="1 0"/>
+      <g fill="#e8a84c"><circle cx="318" cy="512" r="38"/><circle cx="374" cy="374" r="38"/><circle cx="650" cy="374" r="38"/><circle cx="706" cy="512" r="38"/></g>
+      <circle cx="512" cy="318" r="42" fill="#ff5a45"/>
+    </g>
+
+    <!-- 3. the road: one-point perspective, photos as dashes, the "here" marker -->
+    <g id="i3">
+      <use href="#body"/>
+      <g clip-path="url(#sq)">
+        <rect x="100" y="100" width="824" height="420" fill="url(#sky)"/>
+        <path d="M100 520H924" stroke="#e8a84c" stroke-width="10"/>
+        <path d="M512 520 L180 924 M512 520 L844 924" stroke="#e8a84c" stroke-width="22" fill="none"/>
+        <g fill="#e8a84c"><path d="M506 560h12l4 46h-20z"/><path d="M501 650h22l7 74h-36z"/><path d="M494 776h36l11 120h-58z" opacity=".95"/></g>
+        <circle cx="512" cy="520" r="34" fill="#ff5a45"/>
+      </g>
+    </g>
+
+    <!-- 4. knob over a street grid: the controller's knob, its pointer the map's red marker -->
+    <g id="i4">
+      <use href="#body"/>
+      <g clip-path="url(#sq)" stroke="#2c2823" stroke-width="10">
+        <path d="M100 360L924 260M100 640L924 720M330 100L280 924M700 100L760 924"/>
+      </g>
+      <g stroke="#e8a84c" stroke-width="16" stroke-linecap="square">
+        <path d="M512 196v40M735 289l-28 28M828 512h-40M735 735l-28-28M289 735l28-28M196 512h40M289 289l28 28"/>
+      </g>
+      <circle cx="512" cy="512" r="210" fill="#141210" stroke="#e8a84c" stroke-width="26"/>
+      <path d="M512 330 L560 470 H464 Z" fill="#ff5a45"/>
+      <circle cx="512" cy="512" r="18" fill="#e8a84c"/>
+    </g>
+
+    <!-- 5. tiny planet: a 360° street wrapped round, like the panoramas MIDIMap plays -->
+    <g id="i5">
+      <use href="#body"/>
+      <g clip-path="url(#sq)">
+        <circle cx="512" cy="512" r="330" fill="#1a130a"/>
+        <g fill="#e8a84c" transform="translate(512 512)">
+          <rect x="-26" y="-330" width="52" height="150" transform="rotate(0)"/>
+          <rect x="-20" y="-300" width="40" height="120" transform="rotate(24)"/>
+          <rect x="-30" y="-318" width="60" height="138" transform="rotate(50)"/>
+          <rect x="-18" y="-280" width="36" height="100" transform="rotate(78)"/>
+          <rect x="-28" y="-325" width="56" height="145" transform="rotate(104)"/>
+          <rect x="-22" y="-295" width="44" height="115" transform="rotate(132)"/>
+          <rect x="-30" y="-312" width="60" height="132" transform="rotate(160)"/>
+          <rect x="-20" y="-285" width="40" height="105" transform="rotate(188)"/>
+          <rect x="-26" y="-322" width="52" height="142" transform="rotate(214)"/>
+          <rect x="-18" y="-290" width="36" height="110" transform="rotate(240)"/>
+          <rect x="-30" y="-315" width="60" height="135" transform="rotate(266)"/>
+          <rect x="-22" y="-300" width="44" height="120" transform="rotate(292)"/>
+          <rect x="-26" y="-326" width="52" height="146" transform="rotate(316)"/>
+          <rect x="-18" y="-284" width="36" height="104" transform="rotate(340)"/>
+        </g>
+        <circle cx="512" cy="512" r="186" fill="#0b0a09" stroke="#e8a84c" stroke-width="14"/>
+        <path d="M512 400 L548 520 H476 Z" fill="#ff5a45"/>
+        <circle cx="770" cy="250" r="36" fill="#ff5a45"/>
+      </g>
+    </g>
+
+    <!-- 6. run strip: the editor's strip as a mark: photos, a loop in amber, the playhead -->
+    <g id="i6">
+      <use href="#body"/>
+      <g clip-path="url(#sq)">
+        <rect x="180" y="400" width="664" height="224" fill="#0f0e0d" stroke="#3a3530" stroke-width="6"/>
+        <g fill="#4ade80" opacity=".9">
+          <rect x="560" y="430" width="22" height="164"/><rect x="600" y="430" width="22" height="164"/><rect x="640" y="430" width="22" height="164"/><rect x="680" y="430" width="22" height="164"/>
+        </g>
+        <g fill="#5a5247"><rect x="220" y="430" width="22" height="164"/><rect x="260" y="430" width="22" height="164"/><rect x="300" y="430" width="22" height="164"/><rect x="720" y="430" width="22" height="164"/><rect x="760" y="430" width="22" height="164"/><rect x="800" y="430" width="22" height="164" opacity=".6"/></g>
+        <rect x="340" y="400" width="220" height="224" fill="#e8a84c" opacity=".22"/>
+        <g fill="#e8a84c"><rect x="380" y="430" width="22" height="164"/><rect x="420" y="430" width="22" height="164"/><rect x="460" y="430" width="22" height="164"/><rect x="500" y="430" width="22" height="164"/></g>
+        <rect x="334" y="372" width="12" height="280" fill="#e8a84c"/><rect x="554" y="372" width="12" height="280" fill="#e8a84c"/>
+        <rect x="532" y="330" width="16" height="364" fill="#ff5a45"/>
+        <path d="M540 330 L508 280 H572 Z" fill="#ff5a45"/>
+      </g>
+    </g>
+
+    <g id="j1"><use href="#body"/><g clip-path="url(#sq)" stroke="#2c2823" stroke-width="10"><path d="M100 360L924 260M100 640L924 720M330 100L280 924M700 100L760 924"/></g><g stroke="#e8a84c" stroke-width="16" stroke-linecap="square"><path d="M512 196v44M735 289l-31 31M828 512h-44M735 735l-31-31M512 828v-44M289 735l31-31M196 512h44M289 289l31 31"/></g><circle cx="512" cy="512" r="250" fill="#141210" stroke="#e8a84c" stroke-width="26"/><circle cx="512" cy="424.0" r="48" fill="#ff5a45"/><circle cx="436.0" cy="556.0" r="48" fill="#e8a84c"/><circle cx="588.0" cy="556.0" r="48" fill="#e8a84c"/></g>
+    <g id="j2"><use href="#body"/><g stroke="#e8a84c" stroke-width="16" stroke-linecap="square"><path d="M735 289l-31 31M828 512h-44M735 735l-31-31M512 828v-44M289 735l31-31M196 512h44M289 289l31 31"/></g><path d="M512 150 L548 236 H476 Z" fill="#ff5a45"/><circle cx="512" cy="512" r="250" fill="#141210" stroke="#e8a84c" stroke-width="26"/><circle cx="512" cy="424.0" r="48" fill="#e8a84c"/><circle cx="436.0" cy="556.0" r="48" fill="#e8a84c"/><circle cx="588.0" cy="556.0" r="48" fill="#e8a84c"/></g>
+    <g id="j3"><use href="#body"/><g stroke="#e8a84c" stroke-width="16" stroke-linecap="square"><path d="M512 196v44M735 289l-31 31M828 512h-44M735 735l-31-31M512 828v-44M289 735l31-31M196 512h44M289 289l31 31"/></g><circle cx="512" cy="402.0" r="62" fill="#ff5a45"/><circle cx="417.0" cy="567.0" r="62" fill="#e8a84c"/><circle cx="607.0" cy="567.0" r="62" fill="#e8a84c"/></g>
+    <g id="j4"><use href="#body"/><g clip-path="url(#sq)" stroke="#2c2823" stroke-width="10"><path d="M100 360L924 260M100 640L924 720M330 100L280 924M700 100L760 924"/></g><circle cx="512" cy="512" r="290" fill="none" stroke="#e8a84c" stroke-width="14"/><g stroke="#e8a84c" stroke-width="16" stroke-linecap="square"><path d="M735 289l-31 31M828 512h-44M735 735l-31-31M512 828v-44M289 735l31-31M196 512h44M289 289l31 31"/></g><path d="M512 150 L548 236 H476 Z" fill="#ff5a45"/><circle cx="512" cy="410.8" r="56" fill="#e8a84c"/><circle cx="424.6" cy="562.6" r="56" fill="#e8a84c"/><circle cx="599.4" cy="562.6" r="56" fill="#e8a84c"/></g>
+    <g id="k1"><use href="#body"/><g clip-path="url(#sq)" stroke="#2c2823" stroke-width="10"><path d="M100 360L924 260M100 640L924 720M330 100L280 924M700 100L760 924"/></g><g stroke="#e8a84c" stroke-width="16" stroke-linecap="square"><path d="M512 196v44M735 289l-31 31M828 512h-44M735 735l-31-31M512 828v-44M289 735l31-31M196 512h44M289 289l31 31"/></g><circle cx="512" cy="512" r="250" fill="#141210" stroke="#e8a84c" stroke-width="26"/><rect x="484" y="748" width="56" height="40" fill="#141210"/><circle cx="372" cy="512" r="34" fill="#e8a84c"/><circle cx="413" cy="413" r="34" fill="#e8a84c"/><circle cx="512" cy="372" r="34" fill="#ff5a45"/><circle cx="611" cy="413" r="34" fill="#e8a84c"/><circle cx="652" cy="512" r="34" fill="#e8a84c"/></g>
+    <g id="k2"><use href="#body"/><g stroke="#e8a84c" stroke-width="16" stroke-linecap="square"><path d="M735 289l-31 31M828 512h-44M735 735l-31-31M512 828v-44M289 735l31-31M196 512h44M289 289l31 31"/></g><path d="M512 150 L548 236 H476 Z" fill="#ff5a45"/><circle cx="512" cy="512" r="250" fill="#141210" stroke="#e8a84c" stroke-width="26"/><rect x="484" y="748" width="56" height="40" fill="#141210"/><circle cx="372" cy="512" r="34" fill="#e8a84c"/><circle cx="413" cy="413" r="34" fill="#e8a84c"/><circle cx="512" cy="372" r="34" fill="#e8a84c"/><circle cx="611" cy="413" r="34" fill="#e8a84c"/><circle cx="652" cy="512" r="34" fill="#e8a84c"/></g>
+    <g id="k3"><use href="#body"/><g stroke="#e8a84c" stroke-width="16" stroke-linecap="square"><path d="M512 196v44M735 289l-31 31M828 512h-44M735 735l-31-31M512 828v-44M289 735l31-31M196 512h44M289 289l31 31"/></g><circle cx="322" cy="512" r="40" fill="#e8a84c"/><circle cx="378" cy="378" r="40" fill="#e8a84c"/><circle cx="512" cy="322" r="40" fill="#ff5a45"/><circle cx="646" cy="378" r="40" fill="#e8a84c"/><circle cx="702" cy="512" r="40" fill="#e8a84c"/><circle cx="512" cy="560" r="22" fill="#e8a84c"/></g>
+    <g id="k4"><use href="#body"/><g clip-path="url(#sq)" stroke="#2c2823" stroke-width="10"><path d="M100 360L924 260M100 640L924 720M330 100L280 924M700 100L760 924"/></g><g stroke="#e8a84c" stroke-width="16" stroke-linecap="square"><path d="M735 289l-31 31M828 512h-44M735 735l-31-31M512 828v-44M289 735l31-31M196 512h44M289 289l31 31"/></g><path d="M512 150 L548 236 H476 Z" fill="#ff5a45"/><circle cx="512" cy="512" r="250" fill="#141210" stroke="#e8a84c" stroke-width="26"/><circle cx="362" cy="540" r="30" fill="#e8a84c"/><circle cx="406" cy="434" r="30" fill="#e8a84c"/><circle cx="512" cy="390" r="30" fill="#e8a84c"/><circle cx="618" cy="434" r="30" fill="#e8a84c"/><circle cx="662" cy="540" r="30" fill="#e8a84c"/><path d="M512 512 L512 410" stroke="#ff5a45" stroke-width="20" stroke-linecap="round"/><circle cx="512" cy="540" r="20" fill="#ff5a45"/></g>
+  </defs>
+</svg>
+
+<div id="round2">
+<h1>round 2 · compass + ∴ or midi pins</h1>
+<p class="lead">the knob / compass from 4, with the ∴ of the wordmark in the centre (a) or the five pins of a midi socket, no line (b). red marks "north" / "here".</p>
+<div class="grid four" id="grid2"></div>
+<div class="dockrow">in the dock:</div>
+<div class="dock" id="dock2"></div>
+</div>
+<h1 style="margin-top:40px">round 1</h1>
+<div class="grid" id="grid"></div>
+<div class="dockrow">in the dock, between other apps:</div>
+<div class="dock" id="dock"></div>
+
+<script>
+  const ICONS = [
+    ['1', 'therefore ∴', 'the three dots of the midimap wordmark, one in the red of the "you are here" marker. quiet, typographic, reads at any size.'],
+    ['2', 'midi socket as a map', 'the 5-pin midi socket, its pins joined by a green run like on the map; the top pin is "here". says midi + map at once.'],
+    ['3', 'the road', 'one-point perspective: a road to the horizon, photos as dashes on it, the vanishing point in red. the feeling of travelling a run.'],
+    ['4', 'knob over streets', 'a controller knob on a faint street grid, its pointer the red map marker. the instrument idea: you play the place.'],
+    ['5', 'tiny planet', 'a 360° street wrapped into a ring, the way a panorama looks folded; red marker at the centre, red sun. most pictorial.'],
+    ['6', 'run strip', 'the editor\'s run strip as a mark: photos, a loop in amber, loaded photos in green, the red playhead. most "tool".'],
+  ];
+  const svg2 = (id, size) => `<svg width="${size}" height="${size}" viewBox="0 0 1024 1024"><use href="#${id}"/></svg>`;
+  const svg = (id, size) => `<svg width="${size}" height="${size}" viewBox="0 0 1024 1024"><use href="#i${id}"/></svg>`;
+  document.querySelector('#grid').innerHTML = ICONS.map(([id, name, note]) =>
+    `<div class="card"><h2><b>${id}</b>${name}</h2><p>${note}</p><div class="sizes">${svg(id, 220)}${svg(id, 64)}${svg(id, 32)}</div></div>`).join('');
+  document.querySelector('#dock').innerHTML = '<div class="other"></div>' + ICONS.map(([id]) => svg(id, 64)).join('') + '<div class="other"></div>';
+
+  const ICONS2 = [
+    ['j1', 'a1 · knob, ∴, red top dot', 'the knob with all eight ticks, the ∴ inside; its top dot is red, the pointer.'],
+    ['j2', 'a2 · compass north', 'a red north arrow above the knob, the ∴ all amber inside.'],
+    ['j3', 'a3 · dial, big ∴', 'no ring: eight ticks round a large ∴, top dot red. the lightest.'],
+    ['j4', 'a4 · thin ring', 'a thin outer ring on the street grid, red north, a large amber ∴.'],
+    ['k1', 'b1 · knob = socket', 'the ring is the socket (notch at the bottom), five pins, the top one red; ticks round it.'],
+    ['k2', 'b2 · socket, red north', 'the socket inside the dial, all pins amber, a red north arrow.'],
+    ['k3', 'b3 · open dial', 'no ring: eight ticks, five large pins, top pin red, a centre point.'],
+    ['k4', 'b4 · pins + needle', 'socket pins in the knob with a red needle from the centre to the top pin.'],
+  ];
+  document.querySelector('#grid2').innerHTML = ICONS2.map(([id, name, note]) =>
+    `<div class="card"><h2>${name}</h2><p>${note}</p><div class="sizes">${svg2(id, 180)}${svg2(id, 64)}${svg2(id, 32)}</div></div>`).join('');
+  document.querySelector('#dock2').innerHTML = '<div class="other"></div>' + ICONS2.map(([id]) => svg2(id, 64)).join('') + '<div class="other"></div>';
+</script>
+</body>
+</html>

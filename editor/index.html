@@ -31,6 +31,9 @@
     </div>
     <span class="spacer"></span>
     <div class="group">
+      <button id="perform-btn" title="perform view: a big picture, the controller map and the places; D again for the whole editor">perform <kbd>D</kbd></button>
+    </div>
+    <div class="group">
       <button id="midi-btn" title="MIDI">midi <span id="midi-dot" class="dot">●</span> ▾</button>
     </div>
     <div class="group">
@@ -270,6 +273,8 @@
         <tr><td>S</td><td>hold the sun</td></tr>
         <tr><td>V</td><td>record video</td></tr>
         <tr><td>H</td><td>hide the editor (picture only); H again brings it back</td></tr>
+        <tr><td>D</td><td>perform view: big picture, controller map (what each knob does, live), places; D again for the whole editor</td></tr>
+        <tr><td>W</td><td>warm up: keep the start of all 8 places on this computer (about 170 photos each), so jumps play at once, even offline</td></tr>
         <tr><td>L</td><td>live: the output shows the picture, or fades to black</td></tr>
         <tr><td>F</td><td>full screen: the output window if it's open, otherwise this editor</td></tr>
         <tr><td>M</td><td>MIDI learn mode: click a control, move a knob, pad or key (midi ▾ in the top bar lists mappings)</td></tr>
@@ -285,8 +290,23 @@
     </div>
   </aside>
 
+  <aside class="ctl pane" id="ctl">
+    <h3>controller <span id="ctl-device"></span></h3>
+    <div id="ctl-map"></div>
+    <h3>keyboard</h3>
+    <table class="keys" id="ctl-keys">
+      <tr><td>Space · R</td><td>play / pause · forward / backward</td></tr>
+      <tr><td>← →</td><td>step a photo</td></tr>
+      <tr><td>1–8</td><td>places</td></tr>
+      <tr><td>↑ ↓ · drag · wheel</td><td>sky · horizon · look around · zoom</td></tr>
+      <tr><td>Shift+1–9 · [ ]</td><td>looks · blend modes</td></tr>
+      <tr><td>L · V</td><td>live (fade to black) · record video</td></tr>
+      <tr><td>W · D · M</td><td>warm up places · whole editor · MIDI learn</td></tr>
+    </table>
+  </aside>
+
   <footer class="pads" id="pads">
-    <div class="head" id="pads-head" title="P"><span class="tick">▾</span><span class="title">places</span><span id="pads-now"></span><span class="spacer"></span><span class="dim">1–8 or pads · Option+1–8 stores the playing photo · double-click a name to rename · <kbd>P</kbd> show/hide</span></div>
+    <div class="head" id="pads-head" title="P"><span class="tick">▾</span><span class="title">places</span><span id="pads-now"></span><span class="spacer"></span><button id="warm" class="small" title="keep the start of every place on this computer, so jumps play at once, even without internet (W)">warm up <kbd>W</kbd></button><span id="warm-state" class="dim"></span><span class="dim pads-hint">1–8 or pads · Option+1–8 stores the playing photo · double-click a name to rename · <kbd>P</kbd> show/hide</span></div>
     <div class="body"><div class="slots" id="slots"></div></div>
   </footer>
 

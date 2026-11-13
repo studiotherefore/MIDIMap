@@ -93,7 +93,10 @@ kbd { font: 10px var(--mono); color: var(--txt-2); border: 1px solid var(--line-
 .note { color: var(--txt-2); margin: 4px 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
 .seg { display: inline-flex; flex-wrap: wrap; }
-.seg button + button { border-left: none; }
+/* Neighbours overlap by a pixel (no double line); the selected or hovered one sits on top, so its whole frame shows. */
+.seg button { position: relative; }
+.seg button + button { margin-left: -1px; }
+.seg button.on, .seg button:hover, .seg button:focus-visible { z-index: 1; }
 .segrow { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 8px; align-items: center; margin: 4px 0; }
 .segrow select { max-width: 100%; }
 .segrow > span:first-child { color: var(--txt-2); }
@@ -276,3 +279,30 @@ button.mark:hover, button.mark.on { color: var(--hot); }
 #site-menu { left: 8px; right: auto; width: 600px; }
 #site-menu .links a { display: flex; justify-content: space-between; gap: 12px; width: 100%; color: var(--txt); text-decoration: none; }
 #site-menu .links li:hover a { color: var(--hot); }
+
+/* ---- D: perform view (demo prep): big picture, controller map, places ---- */
+.ctl { display: none; }
+body.perform:not(.bare) .app { grid-template: "top top" auto "main ctl" 1fr "pads pads" auto "status status" auto / 1fr 330px; }
+body.perform .insp, body.perform .below, body.perform .pads-hint { display: none; }
+/* The map keeps working off-screen: going to a search-point place needs its coverage tiles. */
+body.perform:not(.bare) .lib { position: fixed; left: -10000px; top: 0; width: var(--side); height: 640px; }
+body.perform:not(.bare):not(.output) .ctl { display: block; grid-area: ctl; border-left: 1px solid var(--line); overflow-y: auto; padding: 4px 12px 12px; }
+body.perform .main { grid-template-rows: 1fr auto; }
+body.perform:not(.bare) .monitor { container-type: size; display: flex; align-items: center; justify-content: center; min-height: 0; }
+body.perform:not(.bare) #view { width: min(100cqw, 100cqh * 16 / 9); height: auto; }
+#perform-btn.on { border-color: var(--hot); color: var(--hot); }
+.ctl h3 { margin: 12px 0 6px; font: 11px var(--mono); letter-spacing: .18em; color: var(--hot); font-weight: normal; }
+.ctl h3 span { letter-spacing: 0; color: var(--txt-2); margin-left: 6px; }
+.ctl h3 span.on { color: var(--run); }
+.ctl .group { color: var(--txt-2); font-size: 10px; letter-spacing: .14em; margin: 8px 0 3px; }
+.crow { display: grid; grid-template-columns: 7.6em 1fr 4.2em; gap: 7px; align-items: center; padding: 2px 4px; margin: 0 -4px; transition: background .5s; }
+.crow .hw { color: var(--hot); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crow .what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crow .v { text-align: right; color: var(--txt-2); white-space: nowrap; overflow: hidden; }
+.crow .bar { grid-column: 2 / 4; height: 3px; background: var(--line); margin: -1px 0 3px; }
+.crow .bar i { display: block; height: 100%; background: var(--hot); width: 0; }
+.crow.hit { background: rgba(232, 168, 76, .22); transition: none; }
+#warm.on { border-color: var(--run); color: var(--run); }
+#warm-state:empty { display: none; }
+.slot .warm { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--run); width: 0; }
+.slot .src.ready::after { content: " · ready offline"; color: var(--run); }

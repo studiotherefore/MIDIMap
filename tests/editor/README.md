@@ -25,9 +25,10 @@ node tests/editor/parity.mjs         # or one at a time
 | overdub.mjs | experiment 4: overdub (Shift+Q) over a looping take, only touched lanes replaced, timing, undo/redo (⌘Z) (29) |
 | seqlayout.mjs | experiment 4: the sequencer layout at a MacBook window size: timeline always visible, run strip in the transport, take chips, take ▾, info tab (35) |
 | video.mjs | video recording (V) in the editor and experiment 4: size / frame rate / quality settings (kept, shared), and the file: ftyp-moov-mdat (not fragmented, so QuickTime edits it), H.264 High + AAC, exact size, pictures on the 1/fps grid (28) |
+| demo.mjs | demo prep: perform view (D) layout at 1512×860, controller map with MiniLab names and lit rows, warm-up (W) pins a search-point place and keeps 2 runs, then with Mapillary blocked both places load and play (22) |
 | kick-editor.mjs | kick timing with an audio probe; `HEADED=1` for the real display/audio |
 | svreal.mjs | real Google Street View in a visible window (a few billed panorama loads) |
-| svapp.mjs, apptest.mjs | the Mac app (quit the running app first: one instance only) |
+| svapp.mjs, apptest.mjs, appdemo.mjs | the Mac app (quit the running app first: one instance only); appdemo opens the demo project, warms up in the app and plays all 8 pads with Mapillary blocked |
 | clock-exp3.mjs, kick-exp3.mjs | the same timing checks against experiment 3 |
 
 Screenshots and recordings go to `tests/editor/output/` (git-ignored).

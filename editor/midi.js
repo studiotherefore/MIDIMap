@@ -83,6 +83,22 @@ export const MINILAB = () => ({
   ],
 });
 
+// What each MiniLab 3 control is called on the hardware (its factory numbers), for
+// the controller map in the perform view. Other controllers show 'cc 74 · ch 1'.
+const MINILAB_NAMES = { 1: 'mod strip', 74: 'knob 1', 71: 'knob 2', 76: 'knob 3', 77: 'knob 4', 93: 'knob 5', 18: 'knob 6', 19: 'knob 7', 16: 'knob 8',
+  82: 'fader 1', 83: 'fader 2', 85: 'fader 3', 17: 'fader 4', 114: 'main knob' };
+export function hardwareName(profile, src) {
+  const [type, , n] = src.split(':');
+  const minilab = /minilab/i.test(profile?.name || '') || (profile?.devices || []).some((d) => /minilab/i.test(d));
+  if (minilab) {
+    if (type === 'cc' && MINILAB_NAMES[n]) return MINILAB_NAMES[n];
+    if (type === 'pb') return 'pitch strip';
+    if (type === 'pc') return n === '*' ? 'pads' : `pad ${+n + 1}`;
+    if (type === 'note' && n === '*') return 'keys';
+  }
+  return describe(src);
+}
+
 export const EMPTY = (name) => ({ version: PROFILE_VERSION, name, devices: [], bindings: [] });
 
 const read = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };

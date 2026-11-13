@@ -53,7 +53,8 @@ check('Q again: a take of whole beats (~12)', t.beats >= 11 && t.beats <= 14, `$
 check('lanes: route, camera, blend, kick, bloom', ['route', 'camera', 'blend', 'kick', 'fx.bloom'].every((l) => t.lanes.includes(l)), t.lanes.join(' '));
 check('it ends with mix 0, looking up, bloom 0.7, the 808', t.end.mix === 0 && t.end.pitch === 90 && t.end['look.bloom'] === 0.7 && t.end.kick === '808');
 const recIdx = await ev(() => window.blend.take.prep.take.frames.filter((f) => 'index' in f.d).map((f) => f.b));
-check('photo changes were recorded on the step grid', recIdx.length >= 8 && recIdx.every((b) => Math.abs(b * 2 - Math.round(b * 2)) < 1e-6), recIdx.slice(0, 6).join(' '));
+const offGrid = recIdx.filter((b) => Math.abs(b * 2 - Math.round(b * 2)) >= 1e-6);
+check('photo changes were recorded on the step grid', recIdx.length >= 8 && !offGrid.length, offGrid.length ? `off the grid: ${offGrid.join(' ')} of ${recIdx.length}` : recIdx.slice(0, 6).join(' '));
 check('the timeline shows the lanes', (await ev(() => document.querySelectorAll('#lanes .lane').length)) >= 5);
 
 // Put things somewhere else, then play the take back.

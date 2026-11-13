@@ -327,6 +327,27 @@ stay frozen (experiment 3 started as a copy of 2).
   composable, and QuickTime Player trimmed and exported a recording
   (AppleScript); a 1 GB, 120 s recording repackaged in 25 ms with identical
   frames.
+- **Demo prep** (2026-11-12, for a demo on 11-13 with the MiniLab 3 and the
+  Mac app on a projector): **perform view (D)**: `body.perform`, remembered in
+  localStorage `midimap.editor.perform.v1`; the picture as large as fits
+  (16:9 via a size container), the transport, the places, and a **controller
+  map** column (`#ctl`): the current profile's bindings by hardware name
+  (`hardwareName()` in midi.js: MiniLab knob 1–8, fader 1–4, main knob, strips,
+  pads, keys; others `cc 74 · ch 1`), driving first, live values with bars,
+  rows light up when their knob moves (`ctlHit` from `onMidi`). The map stays
+  alive off-screen (`left: -10000px`), since search-point places need its
+  coverage tiles. **Warm-up (W)** (`editor/warm.js`): keeps ~150 photos ahead
+  and 20 behind of each place's run in Cache Storage (`midimap-warm-v1`,
+  `/warm/img/<id>`, `/warm/run/<sequence>` with the run's ids and details), so
+  warmed places need no network at all (verified with Mapillary blocked).
+  `loadRun()` hydrates a kept run; `photo(url, id)` takes a kept photo first.
+  Search-point places are pinned to the longest nearby run (`findRun(…,
+  longest)`), never starting in its last 120 photos. Pads say "ready offline";
+  record in `midimap.editor.warm.v1`. Per origin: the app (127.0.0.1:8765)
+  must be warmed in the app. Project **demo** (synced): the 8 default places
+  pinned. 22 checks (`tests/editor/demo.mjs`); `tests/editor/appdemo.mjs`
+  does it in the app (opens demo, D, W, then blocks Mapillary and plays every
+  pad in the editor and the Syphon output).
 - Verified 2026-10-01 with Playwright: 42 parity checks (keys, mouse, fake
   MiniLab, learn, looks with a faked API, output mirroring, recording), the
   clock and kick timing tests.
@@ -341,8 +362,9 @@ stay frozen (experiment 3 started as a copy of 2).
   every `look.*`), not the tempo, so playback at another BPM stretches it.
   `frames[0].d` = whole state, later frames = diffs; photos by id. Recorded
   every ~33 ms, and at once when the photo/run/panorama changes, snapped to
-  the step grid when locked (changes caught between the step and the photo
-  arriving move back onto the step, or the photo change was pushed ~2 ms late). Starts on the beat line before Q; ends on a
+  the step grid when locked: the nearest step within 0.15 beat, else the
+  step just passed (a busy computer showed one 108 ms late, 2026-11-12); a
+  snapped photo change is inserted in time order, other lanes keep their times. Starts on the beat line before Q; ends on a
   whole beat.
 - **Q** record, **W** play (from the next beat, counted from the beat's exact
   time), **Shift+W** loop; reverse, ½× · 1× · 2×. Playback applies the full
@@ -463,6 +485,14 @@ Mapillary (the experiments):
 - After moving the map, wait for its `idle` event before searching tiles.
   A timer that re-centred the map on the playing photo once pulled every jump
   back to the old place: follow only when the photo *changes*.
+- **Photo links are signed anew on every Graph API request** (`_nc_gid`,
+  `oh` differ; the path is the same), so the browser's HTTP cache (max-age
+  14 days) can't find a photo again in another window or session. Keep photos
+  by id instead (warm.js).
+- **The map's follow timer pulled searches back**: jumping to a search-point
+  place while a run played could search the old city (the 400 ms timer
+  re-centred on the playing photo). `findRun` now holds `searching` so the map
+  stays put, and looks again up to 5 times while coverage tiles arrive.
 - Several instrument presets have no 360° coverage (Pripyat, Nathan Road,
   Monument Valley); the experiment-3 default slots are places that do.
 
@@ -486,6 +516,10 @@ Browsers, testing and tools:
 - **A deploy uploads every untracked folder** not in `.assetsignore` (the
   author's `screenshots/` went public once, 2026-10-03, and was taken down).
   Before deploying, look at `git status` for new folders.
+- **The app's port can be taken silently**: a `python -m http.server 8765`
+  for another project listened on IPv6 while the app's server got IPv4, and
+  `localhost` reached the other one: a blank editor. The app now checks that
+  `localhost:8765/editor/` is MIDIMap and otherwise says so and quits.
 - The project path has spaces ("Claude AI"): in Node use `fileURLToPath`, not
   `new URL(…).pathname` (it gives `%20`).
 - Playwright + the Mac app: pick the editor window by URL (`/editor/`); the

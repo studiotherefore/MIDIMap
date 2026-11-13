@@ -97,6 +97,7 @@ export class Run {
           for (const d of data) {
             const g = toLngLat(d.computed_geometry || d.geometry);
             this.details.set(d.id, {
+              id: d.id,
               ...g,
               compass: d.computed_compass_angle ?? d.compass_angle ?? 0,
               captured_at: d.captured_at,

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- MIDIMap app icon (b2 from mockups/icon.html, chosen 2026-11-12): a compass dial
+       around a MIDI socket, red north. Drift's look: near-black, amber #e8a84c, red #ff5a45. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#171513"/><stop offset="1" stop-color="#050505"/></linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="100.5" y="100.5" width="823" height="823" rx="185" fill="none" stroke="#3a3530" stroke-width="3"/>
+  <g stroke="#e8a84c" stroke-width="16" stroke-linecap="square"><path d="M735 289l-31 31M828 512h-44M735 735l-31-31M512 828v-44M289 735l31-31M196 512h44M289 289l31 31"/></g>
+  <path d="M512 150 L548 236 H476 Z" fill="#ff5a45"/>
+  <circle cx="512" cy="512" r="250" fill="#141210"/>
+  <circle cx="512" cy="512" r="250" fill="none" stroke="#e8a84c" stroke-width="26" stroke-dasharray="364.7 56 1150.1"/><!-- the socket's notch: a gap at the bottom -->
+  <circle cx="372" cy="512" r="34" fill="#e8a84c"/><circle cx="413" cy="413" r="34" fill="#e8a84c"/><circle cx="512" cy="372" r="34" fill="#e8a84c"/><circle cx="611" cy="413" r="34" fill="#e8a84c"/><circle cx="652" cy="512" r="34" fill="#e8a84c"/>
+</svg>

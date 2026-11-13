@@ -7,7 +7,7 @@
 // The editor talks to this file through preload.cjs (window.midimapApp).
 // Kept entirely separate from Drift.
 
-import { app, BrowserWindow, Menu, session, screen, ipcMain } from 'electron';
+import { app, BrowserWindow, Menu, session, screen, ipcMain, dialog } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SyphonMetalServer } from 'node-syphon';
@@ -28,12 +28,23 @@ let frames = 0;
 if (!app.requestSingleInstanceLock()) app.quit();
 
 app.whenReady().then(async () => {
+  // The Dock shows MIDIMap's icon (app/icon.svg → icon.png). Not app.setName():
+  // that would move the app's storage (settings, warmed places) to a new folder.
+  app.dock?.setIcon(path.join(HERE, 'icon.png'));
   // Allow Web MIDI without a prompt.
   const midi = (permission) => permission === 'midi' || permission === 'midiSysex';
   session.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(midi(permission)));
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => midi(permission));
 
-  await startServer(PORT);
+  // Another program on this port (even on IPv6 only, which 'localhost' may reach
+  // first) gave a blank window once (2026-11-12): say so instead.
+  const busy = () => {
+    dialog.showErrorBox('MIDIMap can\'t start', `Another program is using http://localhost:${PORT}, the address MIDIMap needs (its saved settings belong to it). Quit that program (for example a web server started for another project) and open MIDIMap again.`);
+    app.quit();
+  };
+  try { await startServer(PORT); } catch { return busy(); }
+  const ours = await fetch(PAGE).then((r) => r.text()).then((t) => t.includes('MIDIMap editor')).catch(() => false);
+  if (!ours) return busy();
   syphon = new SyphonMetalServer('MIDIMap');
 
   control = new BrowserWindow({

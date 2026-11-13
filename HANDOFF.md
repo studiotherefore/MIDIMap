@@ -13,7 +13,11 @@ recording (V) in the editor and experiment 4 now saves an ordinary MP4 that
 QuickTime trims and exports (it used to be fragmented: "not editable"), at a
 fixed size (720p / 1080p) and steady rate (30 / 60 fps), set in the output
 tab (CLAUDE.md, "Video recording"). All of this was committed and deployed
-2026-10-27.
+2026-10-27. **2026-11-12 (demo prep for 11-13):** perform view (D),
+controller map, warm-up (W), the "demo" project, and a startup check in the
+app for its port (CLAUDE.md, "Demo prep"). A forgotten `python -m
+http.server 8765` for Passenger 3 had taken the app's port (stopped with
+the author's OK).
 
 ## State at handoff
 

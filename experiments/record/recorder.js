@@ -56,16 +56,17 @@ export class Recorder {
     if (Object.keys(d).length) {
       let b = this.beat;
       if (step && Object.keys(d).some((k) => laneOf(k) === 'route')) {
-        const snapped = Math.round(b / step) * step;
-        if (Math.abs(snapped - b) < 0.15) {
-          b = snapped;
-          // Changes caught in the moment between the step and the photo arriving
-          // move back onto the step too, so the photo change isn't pushed after them.
-          for (let i = this.take.frames.length - 1; i > 0 && this.take.frames[i].b > b; i--) this.take.frames[i].b = b;
-        }
+        // Locked, photos only change on a step: the nearest one if it's close, else
+        // the one just passed (a busy computer can show a step 100 ms+ late).
+        const near = Math.round(b / step) * step;
+        b = Math.abs(near - b) < 0.15 ? near : Math.floor(b / step) * step;
       }
-      const lastB = this.take.frames.at(-1).b;
-      this.take.frames.push({ b: +Math.max(b, lastB).toFixed(4), d });
+      // Usually last; a photo change snapped back goes in its place in time, before
+      // other lanes' changes caught since its step (they keep their own times).
+      const f = { b: +Math.max(b, 0).toFixed(4), d };
+      let i = this.take.frames.length;
+      while (i > 1 && this.take.frames[i - 1].b > f.b) i--;
+      this.take.frames.splice(i, 0, f);
       Object.assign(this.last, d);
     }
   }

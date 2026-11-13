@@ -93,7 +93,10 @@ kbd { font: 10px var(--mono); color: var(--txt-2); border: 1px solid var(--line-
 .note { color: var(--txt-2); margin: 4px 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
 .seg { display: inline-flex; flex-wrap: wrap; }
-.seg button + button { border-left: none; }
+/* Neighbours overlap by a pixel (no double line); the selected or hovered one sits on top, so its whole frame shows. */
+.seg button { position: relative; }
+.seg button + button { margin-left: -1px; }
+.seg button.on, .seg button:hover, .seg button:focus-visible { z-index: 1; }
 .segrow { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 8px; align-items: center; margin: 4px 0; }
 .segrow select { max-width: 100%; }
 .segrow > span:first-child { color: var(--txt-2); }

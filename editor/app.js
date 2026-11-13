@@ -10,10 +10,11 @@ import { FxChain, PARAMS, PRESETS, neutralLook } from './fx.js';
 import { PresetSync } from '../experiments/lib/presets-sync.js';
 import { Kick, KICKS } from './kick.js';
 import { ProjectStore, PROJECT_VERSION, migrate, fingerprint, download } from './project.js';
-import { Profiles, parse, srcOf, describe, shortName, MINILAB, PROFILE_VERSION } from './midi.js';
+import { Profiles, parse, srcOf, describe, shortName, hardwareName, MINILAB, PROFILE_VERSION } from './midi.js';
 import { StreetViewLayer, SV_EFFECTS } from './streetview.js';
 import { VideoRecorder, SIZES, loadVideoSettings, saveVideoSettings, describeVideo } from '../experiments/lib/video-recorder.js';
 import { DEFAULT_LOCATIONS } from '../js/locations.js';
+import { initWarm, warmIds, warmRunData, hydrate, warmPhotoURL, warmPlace } from './warm.js';
 
 const $ = (s) => document.querySelector(s);
 // ?output: a clean picture that mirrors the control window (projector window, or
@@ -82,17 +83,23 @@ Object.defineProperty(window.blend, 'fade', { get: () => fade }); // for tests a
 // ---- photos -----------------------------------------------------------------------
 
 const images = new Map(); // url -> { ready, img }
+await initWarm(); // which photos are kept on this computer (warm-up, W)
 
-function photo(url) {
+// id: the photo's Mapillary id; a warmed photo comes from this computer instead of the network.
+function photo(url, id) {
   let e = images.get(url);
   if (!e) {
     e = { ready: false, img: null };
     const img = new Image();
     img.crossOrigin = 'anonymous';
     // Decode in the background before it's used, so a new photo never stalls a frame.
-    img.onload = () => img.decode().catch(() => {}).then(() => { e.ready = true; e.img = img; });
+    img.onload = () => {
+      if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+      img.decode().catch(() => {}).then(() => { e.ready = true; e.img = img; });
+    };
     img.onerror = () => images.delete(url);
-    img.src = url;
+    if (id && warmIds.has(id)) warmPhotoURL(id).then((u) => { img.src = u || url; });
+    else img.src = url;
     images.set(url, e);
     if (images.size > 200) images.delete(images.keys().next().value);
   }
@@ -118,7 +125,8 @@ function framesFor(i) {
 
 const detail = (f) => f && f.run.at(f.index);
 const urlOf = (d) => (S.sharp ? d.url2048 : d.url1024);
-const ready = (f) => !f || (detail(f) && photo(urlOf(detail(f))).ready);
+const pic = (d) => photo(urlOf(d), S.sharp ? null : d.id); // warm-up keeps the 1024-px photos
+const ready = (f) => !f || (detail(f) && pic(detail(f)).ready);
 
 function show(name, f) {
   if (!f) {
@@ -128,7 +136,7 @@ function show(name, f) {
   const id = f.run.ids[f.index];
   const d = f.run.at(f.index);
   if (!d || shown[name] === id) return;
-  const p = photo(urlOf(d));
+  const p = pic(d);
   if (!p.ready) return;
   renderer.setImage(name, p.img, d.compass);
   shown[name] = id;
@@ -198,8 +206,8 @@ function prefetch(i) {
       j = n;
     }
     const { a, b } = framesFor(j);
-    if (detail(a)) photo(urlOf(detail(a)));
-    if (detail(b)) photo(urlOf(detail(b)));
+    if (detail(a)) pic(detail(a));
+    if (detail(b)) pic(detail(b));
   }
 }
 
@@ -596,10 +604,16 @@ function buffered() {
 // by a newer one while it was loading gives up, so the last one asked for wins.
 let nav = 0;
 
+// A warmed run (W) needs no network for its kept part; any other loads from Mapillary.
+async function loadRun(sequenceId) {
+  const kept = await warmRunData(sequenceId);
+  return kept ? hydrate(new Run(graph, sequenceId), kept) : new Run(graph, sequenceId).load();
+}
+
 async function startRun(sequenceId, imageId, ticket = ++nav) {
   status('Loading run…');
   try {
-    const run = await new Run(graph, sequenceId).load();
+    const run = await loadRun(sequenceId);
     const index = Math.max(0, run.ids.indexOf(imageId));
     await run.ensure(index - 20, index + 60);
     if (ticket !== nav) return;
@@ -625,7 +639,7 @@ async function startRun(sequenceId, imageId, ticket = ++nav) {
 async function useRunB(sequenceId, li) {
   status('Loading the other run…');
   try {
-    const run = await new Run(graph, sequenceId).load();
+    const run = await loadRun(sequenceId);
     await run.ensure(0, run.length);
     S.runB = run;
     shown.b = null;
@@ -672,6 +686,7 @@ const map = new maplibregl.Map({
 });
 new ResizeObserver(() => map.resize()).observe($('#map'));
 window.blend.map = map;
+window.blend.findRun = (...a) => findRun(...a); // for tests and the console
 const mapIdle = () => new Promise((r) => (map.loaded() && map.areTilesLoaded() ? r() : map.once('idle', r)));
 
 map.on('load', () => {
@@ -685,6 +700,7 @@ const here = Object.assign(document.createElement('div'), { style: 'width:0;heig
 const marker = new maplibregl.Marker({ element: here, rotationAlignment: 'map' });
 let listedAt = null;
 let followedId = null;
+var searching = 0; // findRun in progress: the map stays where the search is
 setInterval(() => {
   if (S.source === 'sv') {
     const w = sv.where();
@@ -700,7 +716,7 @@ setInterval(() => {
   // Follow the playing photo only when it changes, so the map can be panned
   // freely and a jump elsewhere isn't pulled back to the current run.
   const id = S.runA.ids[S.index];
-  if (id !== followedId) {
+  if (id !== followedId && !searching) {
     followedId = id;
     if (!map.getBounds().contains(a)) map.easeTo({ center: a });
   }
@@ -713,19 +729,37 @@ setInterval(() => {
 // moved: the map was just moved, so wait for the new area's coverage before searching.
 async function openNear(lngLat, metres, label, moved = false) {
   const ticket = ++nav;
-  if (moved) await new Promise((r) => map.once('idle', r));
-  else await mapIdle();
-  const near = imagesNearFromTiles(map, lngLat, metres, (p) => p.is_pano);
-  // Prefer a proper run (20+ photos loaded in the map tiles) over a lone 360° photo, which can't play.
-  const counts = new Map();
-  for (const f of map.querySourceFeatures('mly', { sourceLayer: 'image', filter: ['==', ['get', 'is_pano'], true] })) {
-    counts.set(f.properties.sequence_id, (counts.get(f.properties.sequence_id) || 0) + 1);
-  }
-  const img = near.find((i) => (counts.get(i.sequence) || 0) >= 20) || near[0];
+  const img = await findRun(lngLat, metres, moved);
   if (!img) return status(`No 360° photo within ${metres} m of ${label || 'that spot'}. Try a green line on the map.`);
   listedAt = null;
   if (ticket !== nav) return;
   await startRun(img.sequence, img.id, ticket);
+}
+
+// The 360° photo to start from near a point, from the map's coverage tiles (null if none).
+// longest: pick the longest run passing within reach (warm-up), not the nearest photo's.
+async function findRun(lngLat, metres, moved = false, longest = false) {
+  // While the search waits for the map, the playing photo mustn't pull the map back to it.
+  searching++;
+  try { return await findRunHere(lngLat, metres, moved, longest); } finally { searching--; }
+}
+async function findRunHere(lngLat, metres, moved, longest) {
+  const limit = new Promise((r) => setTimeout(r, 15000)); // a map that never settles mustn't hang a jump
+  await Promise.race([moved ? new Promise((r) => map.once('idle', r)) : mapIdle(), limit]);
+  // The coverage tiles can still be arriving when the map first says it's idle: look again a few times.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 1500));
+    const near = imagesNearFromTiles(map, lngLat, metres, (p) => p.is_pano);
+    if (!near.length) continue;
+    // Prefer a proper run (20+ photos loaded in the map tiles) over a lone 360° photo, which can't play.
+    const counts = new Map();
+    for (const f of map.querySourceFeatures('mly', { sourceLayer: 'image', filter: ['==', ['get', 'is_pano'], true] })) {
+      counts.set(f.properties.sequence_id, (counts.get(f.properties.sequence_id) || 0) + 1);
+    }
+    if (longest) return near.reduce((best, i) => ((counts.get(i.sequence) || 0) > (counts.get(best.sequence) || 0) ? i : best), near[0]);
+    return near.find((i) => (counts.get(i.sequence) || 0) >= 20) || near[0];
+  }
+  return null;
 }
 
 map.on('click', (e) => {
@@ -821,7 +855,7 @@ function renderSlots() {
     pad.title = `Key ${n}`;
     pad.innerHTML = `<span class="n"><b>${n}</b><span class="name" spellcheck="false" title="Double-click to rename"></span></span>` +
       `<span class="src${slot.source === 'sv' ? ' sv' : ''}">${slot.source === 'sv' ? 'street view · exact view' : slot.sequence ? 'mapillary · exact photo' : 'mapillary · nearest run'}</span>` +
-      `<button class="store" title="Store the playing photo here (Option+${n})">⤓</button>`;
+      `<button class="store" title="Store the playing photo here (Option+${n})">⤓</button><span class="warm"></span>`;
     const name = pad.querySelector('.name');
     name.textContent = slot.name;
     name.addEventListener('dblclick', (e) => {
@@ -845,7 +879,7 @@ function renderSlots() {
     return pad;
   }));
   markSlots();
-  setTimeout(() => renderLearn(), 0); // after the first render, once the MIDI code has loaded
+  setTimeout(() => { renderLearn(); markWarm(); }, 0); // after the first render, once the MIDI and warm-up code has loaded
 }
 
 // Mark the playing place without rebuilding the pads (a rebuild would swallow a double-click).
@@ -1075,7 +1109,7 @@ function onMidi(data, t = performance.now(), src = { id: '', name: 'MIDI' }) {
   for (const b of found) {
     if (wild(b.src) !== fewest) continue;
     const c = controls.get(b.to);
-    if (c) applyBinding(c, b, m);
+    if (c) { applyBinding(c, b, m); ctlHit(b.to); }
   }
   if (m.type === 'cc') lastCC.set(srcOf(m), m.v);
 }
@@ -2694,4 +2728,194 @@ if (!OUTPUT) {
     $('#site-btn').classList.toggle('on', !$('#site-menu').hidden);
   });
   for (const a of document.querySelectorAll('#site-menu a')) a.addEventListener('click', () => { $('#site-menu').hidden = true; $('#site-btn').classList.remove('on'); });
+}
+
+// ---- demo prep: the perform view (D), the controller map, warming up places (W) ----------------
+
+// D: a view for showing the work: the picture as large as the window allows, the
+// controller map (what each knob does, live) and the places; the rest folds away.
+// Remembered, so the app opens the way it was left.
+const PERFORM_KEY = 'midimap.editor.perform.v1';
+function setPerform(on) {
+  document.body.classList.toggle('perform', on);
+  $('#perform-btn').classList.toggle('on', on);
+  try { localStorage.setItem(PERFORM_KEY, on ? '1' : ''); } catch { /* this visit only */ }
+  if (on) buildCtlMap();
+  setTimeout(() => map.resize(), 0);
+}
+if (!OUTPUT) {
+  $('#perform-btn').addEventListener('click', () => { setPerform(!document.body.classList.contains('perform')); $('#perform-btn').blur(); });
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, select, [contenteditable]')) return;
+    if (e.code === 'KeyD') setPerform(!document.body.classList.contains('perform'));
+    else if (e.code === 'KeyW') warmUp();
+  });
+  try { if (localStorage.getItem(PERFORM_KEY)) setPerform(true); } catch { /* no */ }
+}
+
+// The controller map: the current profile's mappings by hardware name (MiniLab:
+// knob 1, fader 2…), split into driving and the picture, each with its value;
+// a row lights up when its knob moves.
+const DRIVE = /^(speed|turn|pitch|glance|fov|play|dir|step\.|place\.|tempo|bpm|tap|spb|sky|horizon|follow|live|sun)/;
+const HW_ORDER = ['main knob', 'mod strip', 'pitch strip', 'knob 1', 'knob 2', 'knob 3', 'knob 4', 'knob 5', 'knob 6', 'knob 7', 'knob 8', 'fader 1', 'fader 2', 'fader 3', 'fader 4', 'pads', 'keys'];
+var ctlRows = [];   // { el, c, b }
+var ctlSig = '';
+function buildCtlMap() {
+  const p = profiles.profile;
+  ctlSig = JSON.stringify([profiles.current, p?.bindings]);
+  const rows = { drive: [], picture: [] };
+  const pads = [];
+  for (const b of p?.bindings || []) {
+    const c = controls.get(b.to);
+    if (!c) continue;
+    if (b.src.startsWith('pc:') && b.to.startsWith('place.')) { pads.push(b); continue; }
+    (DRIVE.test(b.to) ? rows.drive : rows.picture).push({ b, c, hw: hardwareName(p, b.src) });
+  }
+  if (pads.length) rows.drive.push({ b: { src: 'pc:*:*', to: 'place' }, c: { kind: 'pads', label: `places 1–${pads.length}` }, hw: hardwareName(p, 'pc:*:*') });
+  const rank = (r) => { const i = HW_ORDER.indexOf(r.hw); return i < 0 ? 50 : i; };
+  ctlRows = [];
+  const out = [];
+  for (const [group, list] of Object.entries(rows)) {
+    if (!list.length) continue;
+    out.push(Object.assign(document.createElement('div'), { className: 'group', textContent: group === 'drive' ? 'drive' : 'the picture' }));
+    for (const r of list.sort((x, y) => rank(x) - rank(y) || x.hw.localeCompare(y.hw))) {
+      const el = document.createElement('div');
+      el.className = 'crow';
+      el.dataset.to = r.b.to;
+      el.innerHTML = '<span class="hw"></span><span class="what"></span><span class="v"></span>' + (r.c.kind === 'range' ? '<span class="bar"><i></i></span>' : '');
+      el.querySelector('.hw').textContent = r.hw;
+      el.querySelector('.what').textContent = r.c.label.replace(/ \(.*\)$/, '');
+      el.title = `${describe(r.b.src)} → ${r.c.label}`;
+      out.push(el);
+      ctlRows.push({ el, ...r });
+    }
+  }
+  if (!out.length) out.push(Object.assign(document.createElement('p'), { className: 'note', textContent: 'Nothing mapped yet: press M, click a control, move a knob.' }));
+  $('#ctl-map').replaceChildren(...out);
+  refreshCtlMap();
+}
+
+function ctlValue({ b, c }) {
+  const n = (v) => (Math.abs(v) < 10 && v % 1 ? v.toFixed(2) : String(Math.round(v)));
+  switch (c.kind) {
+    case 'range': {
+      if (b.to === 'speed') return [S.tempo ? `${Math.round(S.bpm)} bpm` : `${S.fps}/s`, c.get()];
+      const v = c.get();
+      return [`${n(v)}${b.to === 'fov' || b.to === 'pitch' ? '°' : ''}`, (v - c.min) / (c.max - c.min || 1)];
+    }
+    case 'choice': {
+      const v = c.get();
+      return [b.to === 'blend' ? BLEND_MODES[v] : c.options.length === 2 && c.options[0] === 0 ? (v ? 'on' : 'off') : String(v)];
+    }
+    case 'toggle': return [c.get() ? 'on' : 'off'];
+    case 'turn': return [`${Math.round((((S.yawOffset % 360) + 540) % 360) - 180)}°`];
+    case 'glance': return [`${Math.round(S.glance)}°`];
+    case 'pads': return [currentSlot ? `${currentSlot}` : ''];
+    default: return [''];
+  }
+}
+
+function refreshCtlMap() {
+  const names = [...devices.values()].map((d) => d.name);
+  const dev = $('#ctl-device');
+  dev.textContent = names.length ? `● ${names.join(', ')}` : '○ none connected · the keyboard works';
+  dev.classList.toggle('on', names.length > 0);
+  for (const r of ctlRows) {
+    const [text, frac] = ctlValue(r);
+    const v = r.el.querySelector('.v');
+    if (v.textContent !== text) v.textContent = text;
+    if (frac !== undefined) r.el.querySelector('.bar i').style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
+  }
+}
+if (!OUTPUT) setInterval(() => {
+  if (!document.body.classList.contains('perform')) return;
+  if (JSON.stringify([profiles.current, profiles.profile?.bindings]) !== ctlSig) buildCtlMap();
+  else refreshCtlMap();
+}, 100);
+
+// Called by onMidi for each control a message moved.
+function ctlHit(to) {
+  if (!ctlRows.length) return;
+  for (const r of ctlRows) {
+    if (r.b.to !== to && !(r.b.to === 'place' && to.startsWith('place.'))) continue;
+    r.el.classList.add('hit');
+    clearTimeout(r.timer);
+    r.timer = setTimeout(() => r.el.classList.remove('hit'), 160);
+  }
+}
+
+// W: keep the start of every place on this computer (warm.js): ~150 photos ahead
+// and 20 behind. A place that is a search point is pinned to the run it finds,
+// so what plays tomorrow is what was warmed tonight. Street View places can't be kept.
+const WARM_KEY = 'midimap.editor.warm.v1'; // { 'sequence:image': { at, photos } }
+var warming = null;   // { n, done, total } while running
+const readWarm = () => { try { return JSON.parse(localStorage.getItem(WARM_KEY)) || {}; } catch { return {}; } };
+
+function markWarm() {
+  const kept = readWarm();
+  [...$('#slots').children].forEach((pad, i) => {
+    const slot = slots[i];
+    const bar = pad.querySelector('.warm');
+    const ready = slot?.sequence && kept[`${slot.sequence}:${slot.image}`] && warmIds.has(slot.image);
+    pad.querySelector('.src')?.classList.toggle('ready', !!ready);
+    if (bar) bar.style.width = warming?.n === i + 1 ? `${(warming.done / (warming.total || 1)) * 100}%` : '0';
+  });
+  $('#warm').classList.toggle('on', !!warming);
+  if (!warming) {
+    const n = slots.filter((s) => s.sequence && kept[`${s.sequence}:${s.image}`] && warmIds.has(s.image)).length;
+    $('#warm-state').textContent = n ? `${n} of 8 ready offline` : '';
+  }
+}
+
+async function warmUp() {
+  if (OUTPUT) return;
+  if (warming) return status('Already warming up the places…');
+  warming = { n: 0, done: 0, total: 0 };
+  const kept = readWarm();
+  const t0 = performance.now();
+  let bytes = 0;
+  const problems = [];
+  for (let n = 1; n <= SLOT_COUNT; n++) {
+    const slot = slots[n - 1];
+    Object.assign(warming, { n, done: 0, total: 0 });
+    markWarm();
+    $('#warm-state').textContent = `warming ${n} of 8…`;
+    if (slot.source === 'sv') { problems.push(`${n} is Street View (Google's photos can't be kept)`); continue; }
+    try {
+      if (!slot.sequence) {
+        status(`Warming up ${n} of 8: finding the run at ${slot.name}…`);
+        map.jumpTo({ center: [slot.lng, slot.lat], zoom: 16 });
+        const img = await findRun(slot, 400, true, true);
+        if (!img) { problems.push(`${n}: no 360° run near ${slot.name}`); continue; }
+        // Pinned, so tomorrow plays what was warmed; not at the very end of the run,
+        // or the first step forward would wrap round to its start.
+        const run = await loadRun(img.sequence);
+        let i = Math.max(0, run.ids.indexOf(img.id));
+        if (i > run.length - 120) i = Math.max(0, run.length - 120);
+        slots[n - 1] = { ...slot, sequence: img.sequence, image: run.ids[i] };
+        saveSlots();
+      }
+      const s2 = slots[n - 1];
+      status(`Warming up ${n} of 8: ${s2.name}…`);
+      const run = await loadRun(s2.sequence);
+      const index = Math.max(0, run.ids.indexOf(s2.image));
+      const r = await warmPlace(run, index, { onProgress: (done, total) => { Object.assign(warming, { done, total }); markWarm(); } });
+      bytes += r.bytes;
+      if (r.failed) problems.push(`${n}: ${r.failed} photos didn't download`);
+      kept[`${s2.sequence}:${s2.image}`] = { at: Date.now(), photos: r.photos };
+      try { localStorage.setItem(WARM_KEY, JSON.stringify(kept)); } catch { /* no record: pads won't say ready */ }
+    } catch (err) {
+      problems.push(`${n}: ${err.message}`);
+    }
+  }
+  warming = null;
+  markWarm();
+  const a = S.runA?.at(S.index);
+  if (a) map.jumpTo({ center: a, zoom: 16 });
+  const mins = ((performance.now() - t0) / 60000).toFixed(1);
+  status(`Warm-up done in ${mins} min: ${warmIds.size} photos kept on this computer (${Math.round(bytes / 1e6)} MB new).${problems.length ? ` Not warmed: ${problems.join('; ')}.` : ' All 8 places play at once, even offline.'}`, problems.length > 0);
+}
+if (!OUTPUT) {
+  $('#warm').addEventListener('click', (e) => { e.stopPropagation(); warmUp(); $('#warm').blur(); });
+  markWarm();
 }
