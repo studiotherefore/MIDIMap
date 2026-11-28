@@ -34,7 +34,7 @@ for (const [n, name] of [[1, 'times square'], [2, 'shibuya']]) {
   check(`${name}: flat photos found near the 360° camera (coverage tiles)`, s.flats >= 1 && s.area >= 5, `${s.area} within 60 m, ${s.flats} within 30 m (nearest ${s.near} m), ${s.runs} flat runs`);
 
   // A: face the nearest flat photo, as its camera did; it's drawn where it was taken.
-  await ev(() => { const S = window.mix.S; const f = S.flats[0]; S.follow = false; S.yaw = f.cam.heading; S.yawOffset = 0; S.pitch = f.cam.pitch; S.fov = 110; });
+  await ev(() => { const S = window.mix.S; const f = S.flats[0]; S.follow = false; S.yaw = f.cam.heading; S.yawOffset = 0; S.pitch = f.cam.pitch; S.fov = 110; S.scale = 1; });
   await page.waitForFunction(() => window.mix.renderer.flats[0].cam && window.mix.fades.size && [...window.mix.fades.values()].every((e) => e.a === 1), null, { timeout: 30000 }).catch(() => {});
   await wait(300);
   const cam = await ev(() => { const f = window.mix.S.flats[0]; return { heading: Math.round(f.cam.heading), pitch: Math.round(f.cam.pitch), hfov: Math.round(f.cam.hfov), type: f.cam.fisheye ? 'fisheye' : 'perspective' }; });
@@ -66,6 +66,43 @@ for (const [n, name] of [[1, 'times square'], [2, 'shibuya']]) {
   const lim = await ev(() => { const c = window.mix.S.flats[0].cam; return Math.round(c.fisheye ? c.limit * 180 / Math.PI : Math.atan(c.limit) * 180 / Math.PI); });
   check(`${name} A: no stray lines far from the photo (looking 90–100° away from it)`, stray === 0, `${stray} photo pixels there; the photo stops ${lim}° off its axis, at its corners`);
   await ev(() => { const S = window.mix.S; S.fov = 110; S.feather = 0.08; S.mix = 0.7; S.pitch = 0; S.yaw = S.flats[0].cam.heading; S.fade = 0.8; });
+
+  // A: size (Z). The photo covers twice the angle at 2×, still centred where its camera pointed.
+  const span = (scale) => ev(async (scale) => {
+    const { S } = window.mix;
+    const f = S.flats[0];
+    Object.assign(S, { count: 1, fade: 0, feather: 0, fov: 150, yaw: f.cam.heading, yawOffset: 0, pitch: f.cam.pitch, follow: false, scale });
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const c = document.querySelector('#view');
+    const g = c.getContext('webgl2');
+    const row = () => { const px = new Uint8Array(c.width * 4); g.readPixels(0, c.height >> 1, c.width, 1, g.RGBA, g.UNSIGNED_BYTE, px); return px; };
+    S.mix = 1; await frame(); await frame(); const on = row();
+    S.mix = 0; await frame(); await frame(); const off = row();
+    let lo = -1, hi = -1;
+    for (let x = 0; x < c.width; x++) {
+      const i = x * 4;
+      if (Math.abs(on[i] - off[i]) + Math.abs(on[i + 1] - off[i + 1]) + Math.abs(on[i + 2] - off[i + 2]) > 18) { if (lo < 0) lo = x; hi = x; }
+    }
+    S.mix = 0.7;
+    if (lo < 0) return null;
+    const t = Math.tan((S.fov * Math.PI) / 360) * (c.width / c.height);
+    const ang = (x) => (Math.atan((((x + 0.5) / c.width) * 2 - 1) * t) * 180) / Math.PI;
+    return { a: ang(lo), b: ang(hi), w: ang(hi) - ang(lo) };
+  }, scale);
+  const s1 = await span(1);
+  const k = s1 ? (s1.w * 2 < 140 ? 2 : 1.5) : 2; // a wide photo at 2× would run past the view's edges
+  const s2 = await span(k);
+  const ratio = s1 && s2 ? s2.w / s1.w : 0;
+  const mid = (x) => (x.a + x.b) / 2;
+  check(`${name} A: size ${k}× draws the photo ${k} times as wide, centred where it was`, Math.abs(ratio / k - 1) < 0.1 && Math.abs(mid(s2) - mid(s1)) < 3, s1 && s2 ? `${s1.w.toFixed(0)}° wide at real size, ${s2.w.toFixed(0)}° at ${k}× (×${ratio.toFixed(2)}); centre ${mid(s1).toFixed(1)}° → ${mid(s2).toFixed(1)}°` : 'photo not found on the row');
+  const sh = await span(0.5);
+  const r5 = s1 && sh ? sh.w / s1.w : 0;
+  check(`${name} A: size .5× draws it half as wide`, Math.abs(r5 / 0.5 - 1) < 0.1, sh ? `${sh.w.toFixed(0)}° (×${r5.toFixed(2)})` : 'not found');
+  await ev(() => { window.mix.S.scale = 1.5; });
+  await key('z'); const z1 = await ev(() => window.mix.S.scale);
+  await key('Shift+Z'); await key('Shift+Z'); const z2 = await ev(() => window.mix.S.scale);
+  check(`${name}: Z bigger, Shift+Z smaller (the size buttons follow)`, z1 === 2 && z2 === 1 && (await page.getAttribute('#scale [data-x="1"]', 'class'))?.includes('on'), `1.5× → Z ${z1}× → Shift+Z twice ${z2}×`);
+  await ev(() => { const S = window.mix.S; S.count = 3; S.fade = 0.8; S.feather = 0.08; S.fov = 110; S.pitch = 0; S.follow = true; });
 
   // A: photos fade in and out (0.8 s) instead of popping. "." adds one, "," takes it away.
   const fadeTimes = await ev(async () => {
@@ -134,6 +171,120 @@ for (const [n, name] of [[1, 'times square'], [2, 'shibuya']]) {
   check(`${name} B: layer b follows the 360° camera, never holding a photo it has left`, far === 0 && seen.size >= 1, `8 s of playing: ${seen.size} different flat photos, ${c1b - c0b} changes, ${empty} of ${samples} samples with none near (panorama alone), none beyond reach`);
   await page.screenshot({ path: `${OUT}mix-${n}-b.png` });
 
+  // Which flat photos (A, and the year/camera also for B): the first time round only.
+  if (n === 1) {
+    await key('a');
+    await ev(() => { const S = window.mix.S; S.reach = 60; S.count = 4; window.mix.choose?.({}); });
+    await wait(1200);
+    const area = await ev(() => {
+      const { S } = window.mix;
+      const cnt = (sel) => [...document.querySelectorAll(`${sel} button`)].map((b) => [b.dataset.y ?? b.dataset.k, +(b.querySelector('small')?.textContent || 0)]);
+      return { years: cnt('#year'), kinds: cnt('#kind'), pool: [...window.mix.cache().values()].length };
+    });
+    check(`${name}: year and camera buttons list what's here, with how many`, area.years.length >= 3 && area.kinds.length >= 2, `years ${area.years.map(([y, c]) => (+y ? `${y}:${c}` : 'any')).join(' ')}; cameras ${area.kinds.map(([k, c]) => (k === 'any' ? 'any' : `${k}:${c}`)).join(' ')}; details for ${area.pool}`);
+    const state = () => ev(() => {
+      const { S } = window.mix;
+      return { year: S.year, kind: S.kind, order: S.order, flats: S.flats.map((f) => ({ y: new Date(f.d.captured_at).getFullYear(), t: new Date(f.d.captured_at).getTime(), k: window.mix.kindOf(f.d), m: f.m })), hud: document.querySelector('#hud').textContent };
+    });
+    // O: newest first, then oldest.
+    await key('o'); await wait(300);
+    let s1 = await state();
+    const sorted = (xs, dir) => xs.every((x, i) => !i || dir * (x.t - xs[i - 1].t) <= 0);
+    const newestAll = await ev(() => { const a = window.mix.here(); return Math.max(...[...window.mix.cache().values()].filter((d) => window.mix.distance(a, window.mix.where(d)) <= 60).map((d) => new Date(d.captured_at).getTime())); });
+    check(`${name} O: newest first (the newest flat photo within reach leads)`, s1.order === 'newest' && sorted(s1.flats, 1) && s1.flats[0]?.t === newestAll && s1.hud.includes('newest'), s1.flats.map((f) => f.y).join(', '));
+    await key('o'); await wait(300);
+    s1 = await state();
+    check(`${name} O: then oldest first`, s1.order === 'oldest' && sorted(s1.flats, -1), s1.flats.map((f) => f.y).join(', '));
+    await key('o'); await wait(300);
+    // Y: one year at a time; every photo shown is from it.
+    const years = await ev(() => window.mix.S.years);
+    let okYears = true, seenYears = [];
+    for (let i = 1; i < years.length; i++) {
+      await key('y'); await wait(250);
+      const s = await state();
+      seenYears.push(`${s.year}:${s.flats.length}`);
+      if (s.year !== years[i] || s.flats.some((f) => f.y !== s.year) || !s.hud.includes(String(s.year))) okYears = false;
+    }
+    await key('y'); await wait(250);
+    check(`${name} Y: each year in turn, only its photos, then back to any`, okYears && (await ev(() => window.mix.S.year)) === 0, seenYears.join(' '));
+    // K: one kind of camera; Shift+K goes back.
+    await key('k'); await wait(250);
+    const sk = await state();
+    check(`${name} K: one kind of camera, only its photos`, sk.kind !== 'any' && sk.flats.length > 0 && sk.flats.every((f) => f.k === sk.kind), `${sk.kind}: ${sk.flats.length} shown`);
+    await key('Shift+K'); await wait(250);
+    check(`${name} Shift+K: back to any camera`, (await ev(() => window.mix.S.kind)) === 'any');
+    // A year and camera with nothing here: none shown (they fade out), and the caption says so.
+    await ev(() => window.mix.choose({ year: 1999 })); await wait(1500);
+    const none = await state();
+    check(`${name}: a year with nothing here shows none, and says so`, none.flats.length === 0 && none.hud.includes('no flat photos') && (await ev(() => window.mix.fades.size)) === 0 && (await page.isVisible('#year [data-y="1999"]')), none.hud);
+    await ev(() => window.mix.choose({ year: 0 }));
+    // Up to 6 at once; sizes from .1× to 4× (Z stops at the ends).
+    await ev(() => { window.mix.S.count = 6; });
+    await page.waitForFunction(() => [...window.mix.fades.values()].filter((e) => e.a === 1).length >= Math.min(6, window.mix.S.flats.length), null, { timeout: 30000 }).catch(() => {});
+    const six = await ev(() => ({ flats: window.mix.S.flats.length, drawn: window.mix.slots.filter(Boolean).length }));
+    check(`${name}: 6 flat photos at once`, six.flats === 6 && six.drawn === 6, `${six.drawn} drawn`);
+    await page.click('#scale [data-x="0.1"]'); await key('Shift+Z'); const lo = await ev(() => window.mix.S.scale);
+    const up = [];
+    for (let i = 0; i < 7; i++) { await key('z'); up.push(await ev(() => window.mix.S.scale)); }
+    check(`${name}: Z steps .1× → 4× and stops there`, lo === 0.1 && up.join(' ') === '0.5 1 1.5 2 3 4 4', `${lo} → ${up.join(' ')}`);
+    await ev(() => { window.mix.S.scale = 1.5; window.mix.S.count = 4; });
+    // The flat photos' own look, and the age rule (pixels at the centre of the view,
+    // facing the oldest photo, alone, hard-edged, fully mixed).
+    await ev(() => { const S = window.mix.S; Object.assign(S, { count: 1, fade: 0, feather: 0, mix: 1, scale: 1, fov: 40, follow: false, order: 'oldest' }); window.mix.choose({}); });
+    await wait(800);
+    await ev(() => { const S = window.mix.S; const f = S.flats[0]; S.yaw = f.cam.heading; S.yawOffset = 0; S.pitch = f.cam.pitch; });
+    const px = () => ev(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const c = document.querySelector('#view'); const g = c.getContext('webgl2');
+      const out = [0, 0, 0]; const n = 5; const b = new Uint8Array(4 * n * n);
+      g.readPixels((c.width >> 1) - 2, (c.height >> 1) - 2, n, n, g.RGBA, g.UNSIGNED_BYTE, b);
+      for (let i = 0; i < n * n; i++) for (let k = 0; k < 3; k++) out[k] += b[i * 4 + k] / (n * n);
+      ok(out.map(Math.round));
+    }))));
+    const asIs = await px();
+    await ev(() => { window.mix.S.look.saturation = 0; });
+    const grey = await px();
+    await ev(() => { window.mix.S.mix = 0; });
+    const panoGreyLook = await px();
+    await ev(() => { window.mix.S.mix = 1; });
+    const spread = (c) => Math.max(...c) - Math.min(...c);
+    check(`${name} look: saturation 0 turns the flat photo grey, not the panorama`, spread(grey) <= 2 && spread(asIs) >= spread(grey) + 3 && spread(panoGreyLook) > 2, `photo ${asIs} → ${grey}; panorama there ${panoGreyLook}`);
+    await key('l');
+    const reset = await px();
+    check(`${name} L: resets the look`, (await ev(() => window.mix.S.look.saturation)) === 1 && reset.every((v, i) => Math.abs(v - asIs[i]) <= 2), `${reset}`);
+    const ages = await ev(() => { const S = window.mix.S; const a = window.mix.here(); return { pano: new Date(a.captured_at).getFullYear(), photo: new Date(S.flats[0].d.captured_at).getFullYear() }; });
+    await ev(() => { window.mix.S.ageSpan = 5; });
+    await key('r'); // fainter
+    const faint = await px();
+    await ev(() => { window.mix.S.mix = 0; });
+    const pano = await px();
+    await ev(() => { window.mix.S.mix = 1; });
+    const dist = (a, b) => a.reduce((t, v, i) => t + Math.abs(v - b[i]), 0);
+    check(`${name} R fainter: the old photo shows less (closer to the panorama)`, (await ev(() => window.mix.S.age)) === 'fainter' && dist(faint, pano) < dist(asIs, pano) * 0.4, `a ${ages.photo} photo in a ${ages.pano} panorama: ${asIs} → ${faint} (panorama ${pano})`);
+    await key('r'); // sepia
+    const sep = await px();
+    check(`${name} R sepia: the old photo turns sepia (red > green > blue)`, (await ev(() => window.mix.S.age)) === 'sepia' && sep[0] >= sep[1] && sep[1] >= sep[2] && sep[0] - sep[2] > 15, `${asIs} → ${sep}`);
+    const facts = await page.textContent('#facts');
+    check(`${name}: the facts give each photo's age`, /age 100%/.test(facts), facts.match(/age \d+%/)?.[0] || facts.slice(0, 80));
+    await key('r'); await key('r'); // both → off
+    await key('Shift+R'); // 5 → 10
+    const back = await px();
+    check(`${name} R: back to as is; Shift+R: fully at 10 years`, (await ev(() => window.mix.S.age)) === 'off' && (await ev(() => window.mix.S.ageSpan)) === 10 && dist(back, asIs) <= 6, `${back}`);
+    await ev(() => { const S = window.mix.S; Object.assign(S, { count: 4, fade: 0.8, feather: 0.08, mix: 0.7, scale: 1.5, fov: 110, follow: true, pitch: 0 }); window.mix.choose({ order: 'nearest' }); });
+    // B keeps to the chosen camera too.
+    await ev((k) => window.mix.choose({ kind: k }), sk.kind);
+    await key('b');
+    let wrong = 0, got = 0;
+    for (let t = 0; t < 12; t++) {
+      await ev(() => { window.mix.S.yaw += 30; }); await wait(250);
+      const k = await ev(() => window.mix.S.bNow && window.mix.kindOf(window.mix.S.bNow.d));
+      if (k) { got++; if (k !== sk.kind) wrong++; }
+    }
+    check(`${name} B: layer b keeps to the chosen camera`, wrong === 0 && got > 0, `${got} of 12 looks found a ${sk.kind} photo, ${wrong} of another kind`);
+    await ev(() => window.mix.choose({ kind: 'any' }));
+    await key('a');
+    await page.screenshot({ path: `${OUT}mix-choose.png` });
+    await ev(() => { const S = window.mix.S; S.reach = 30; S.count = 3; });
+  }
 }
 await key('h');
 check('H: picture only', await ev(() => document.body.classList.contains('bare') && document.querySelector('#view').getBoundingClientRect().width === innerWidth));

@@ -462,9 +462,31 @@ mix, , . count, E edges, H picture only. In A, photos **fade** in and out
 renderer slot while showing, so no re-uploads) and **face the photos** (F
 on/off, G / Shift+G next; eases yaw/pitch onto the photo's camera like hold
 the sun; dragging or ↑↓ lets go; following the road is eased too, so letting
-go turns back rather than jumping). 20 checks (`tests/editor/mix.mjs`).
-Still to try (the author, 2026-11-27): choose which flat photos (newest,
-oldest, a year, a kind of camera); A in the editor as a layer.
+go turns back rather than jumping). **Which flat photos** (2026-11-28):
+first nearest / newest / oldest (O, A only), a year (Y / Shift+Y), a kind
+of camera (K / Shift+K: phone, action / dash cam, fisheye, camera, unknown;
+`kindOf()` from make/model, fisheye by the lens); year and camera also
+filter B. The buttons list what's within 60 m with counts (details are
+fetched for the nearest 200). Mapillary's `captured_at` is a number (ms),
+not text: `Date.parse` on it gives NaN. **Size** (Z / Shift+Z: .1×, .5×,
+real, 1.5× (default), 2×, 3×, 4×; A only): `uScale` divides each ray's angle off the
+photo's axis, so a photo covers that many times the angle, centred where its camera
+pointed (measured ×2.02 at 2×, ×0.50 at .5×). **Up to 6 at once** (`MAX_SHOWN`; the
+renderer has `SLOTS` = 8 texture slots so photos fading out keep theirs; empty slots
+skip the lens maths). Measured 2026-11-28 in a visible Chrome at 2200×1720: 60 fps with
+6 photos at .25× (since removed), 1.5× and 4× (0 dropped frames turning); while playing, a few
+30–110 ms hitches, the same with 3 photos (each step's new panorama, not the flat
+photos). **The flat photos' look** (2026-11-28): one group look in the same
+shader pass (`grade()`; the editor's names and units: brightness, contrast,
+saturation 0–3, hue °, tint + colour; L resets; sliders by Tab + ← →, Esc), the
+panorama untouched. **Age rule** (R: as is → fainter → sepia → both; Shift+R:
+fully at 5 / 10 / 20 years older): per photo `uFA` = how much older than the 360°
+photo, 0..1; fainter down to 15%, sepia mixed in; also in B. Why one group and not
+a chain per photo: settings inside the one pass are free, but the editor's
+multi-pass effects per photo would cost ~7× at 6 photos (see the 2026-11-28
+answer); the plan is a group look here and the heavy effects once, on the whole
+picture, in the editor. 42 checks (`tests/editor/mix.mjs`).
+Still to try (the author, 2026-11-27): A in the editor as a layer.
 **Lens limit**: OpenSfM's polynomial (focal, k1, k2) bends back far off-axis
 (a phone: ~77°), so a photo reappeared as thin bright lines across the view;
 `lensLimit()` stops each photo at its corners (+2%, never past the fold).
@@ -596,8 +618,9 @@ Browsers, testing and tools:
 ## Next steps (the author's direction as of 2026-11-27)
 
 See `HANDOFF.md`. In short: the recorder is in the editor; experiment 5
-(360° + flat): the author chose A (anchored); fading and "face the photos"
-added; next to try: choosing which flat photos, then A in the editor as a layer. MIDI mapping comes back later (the real MiniLab profile maps
+(360° + flat): the author chose A (anchored); fading, "face the photos" and
+choosing which flat photos (order, year, camera) added; next to try: A in
+the editor as a layer. MIDI mapping comes back later (the real MiniLab profile maps
 knobs 1–4 on channel 1 to brightness (as an endless knob, probably by
 mistake) / contrast / saturation / hue, over mix / delay / dissolve / speed).
 Later: external MIDI clock with a real device; place banks; offline

@@ -29,8 +29,8 @@ fading photos in/out and "face the photos" (F, G). Mode C ("alone")
 removed at the author's request.
 
 **Also to try next for experiment 5's A (the author asked to keep these):**
-3. Choose which flat photos appear: newest, oldest, a particular year, or one
-   kind of camera (phone, dashcam, fisheye).
+3. ~~Choose which flat photos appear~~: done 2026-11-28 (O newest/oldest,
+   Y year, K camera kind; see CLAUDE.md).
 4. Bring A into the editor as a layer, so it gets the effects, takes, MIDI,
    video recording and the Mac app's output.
 

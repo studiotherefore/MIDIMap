@@ -24,11 +24,29 @@
     <h3>places</h3>
     <div class="places" id="places"></div>
 
+    <h3>which flat photos</h3>
+    <div class="row" id="order-row"><span>first</span><span class="seg small" id="order"><button data-o="nearest">nearest</button><button data-o="newest">newest</button><button data-o="oldest">oldest</button></span></div>
+    <div class="row"><span>year</span><span class="seg small" id="year"></span></div>
+    <div class="row"><span>camera</span><span class="seg small" id="kind"></span></div>
+    <p class="note">The years and cameras of the flat photos within 60 m of here, with how many. Camera kinds come from each photo's make and model; fisheye goes by the lens.</p>
+
+    <h3>look of the flat photos</h3>
+    <div class="row"><span>brightness</span><input type="range" id="look-brightness" min="0" max="3" step="0.01" value="1"><span id="look-brightness-val"></span></div>
+    <div class="row"><span>contrast</span><input type="range" id="look-contrast" min="0" max="3" step="0.01" value="1"><span id="look-contrast-val"></span></div>
+    <div class="row"><span>saturation</span><input type="range" id="look-saturation" min="0" max="3" step="0.01" value="1"><span id="look-saturation-val"></span></div>
+    <div class="row"><span>hue</span><input type="range" id="look-hue" min="0" max="360" step="1" value="0"><span id="look-hue-val"></span></div>
+    <div class="row"><span>tint</span><input type="range" id="look-tint" min="0" max="1" step="0.01" value="0"><span id="look-tint-val"></span></div>
+    <div class="row"><span>tint colour</span><span><input type="color" id="look-colour" value="#ff8c33"> <button id="look-reset" title="L">reset look <kbd>L</kbd></button></span></div>
+    <div class="row"><span>older photos</span><span class="seg small" id="age" title="R"><button data-a="off">as is</button><button data-a="fainter">fainter</button><button data-a="sepia">sepia</button><button data-a="both">both</button></span></div>
+    <div class="row"><span>fully at</span><span class="seg small" id="age-span" title="Shift+R"><button data-y="5">5 y older</button><button data-y="10">10 y</button><button data-y="20">20 y</button></span></div>
+    <p class="note">For the flat photos only, all together; the panorama keeps its own look. The age rule compares each flat photo with the 360° photo: as old or newer, unchanged; older, more so, fully at the chosen number of years.</p>
+
     <h3>mixing</h3>
     <div class="row"><span>blend</span><span class="seg small" id="blend"></span></div>
     <div class="row"><span>mix</span><input type="range" id="mix" min="0" max="1" step="0.01" value="0.7"><span id="mix-val">0.70</span></div>
-    <div class="row" id="count-row"><span>flat photos</span><span class="seg small" id="count"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></span></div>
+    <div class="row" id="count-row"><span>flat photos</span><span class="seg small" id="count"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button><button data-n="5">5</button><button data-n="6">6</button></span></div>
     <div class="row" id="reach-row"><span>within</span><span class="seg small" id="reach"><button data-m="15">15 m</button><button data-m="30">30 m</button><button data-m="60">60 m</button></span></div>
+    <div class="row" id="scale-row"><span>size</span><span class="seg small" id="scale" title="Z bigger · Shift+Z smaller"><button data-x="0.1">.1×</button><button data-x="0.5">.5×</button><button data-x="1">real</button><button data-x="1.5">1.5×</button><button data-x="2">2×</button><button data-x="3">3×</button><button data-x="4">4×</button></span></div>
     <div class="row" id="fade-row"><span>fade</span><span class="seg small" id="fade"><button data-s="0">off</button><button data-s="0.8">0.8 s</button><button data-s="2">2 s</button></span></div>
     <div class="row" id="face-row"><span>photos</span><span><button id="face" title="F">face the photos <kbd>F</kbd></button> <button id="face-next" title="G">next <kbd>G</kbd></button></span></div>
     <div class="row"><span>edges</span><span class="seg small" id="feather"><button data-f="0">hard</button><button data-f="0.08">soft</button><button data-f="0.25">softer</button></span></div>
@@ -44,7 +62,13 @@
       <tr><td>Space · ← →</td><td>play / pause · step a photo</td></tr>
       <tr><td>drag · wheel · ↑ ↓</td><td>look around · zoom · sky / horizon</td></tr>
       <tr><td>[ ] · − =</td><td>blend mode · mix</td></tr>
-      <tr><td>, .</td><td>fewer / more flat photos (a)</td></tr>
+      <tr><td>, .</td><td>fewer / more flat photos, 1–6 (a)</td></tr>
+      <tr><td>O</td><td>which first: nearest → newest → oldest (a)</td></tr>
+      <tr><td>Y · Shift+Y</td><td>year: next / previous (any, then each year found here)</td></tr>
+      <tr><td>K · Shift+K</td><td>camera: next / previous (any, phone, action / dash cam, fisheye, camera)</td></tr>
+      <tr><td>Z · Shift+Z</td><td>flat photos bigger / smaller: .1×, .5×, real size, 1.5×, 2×, 3×, 4× (a)</td></tr>
+      <tr><td>L</td><td>reset the flat photos' look (its sliders: Tab to one, ← →, Esc)</td></tr>
+      <tr><td>R · Shift+R</td><td>older photos: as is → fainter → sepia → both · fully at 5 / 10 / 20 years older</td></tr>
       <tr><td>F · G</td><td>face the photos on / off · the next one (Shift+G back) (a)</td></tr>
       <tr><td>E</td><td>edges: hard → soft → softer</td></tr>
       <tr><td>H</td><td>picture only</td></tr>

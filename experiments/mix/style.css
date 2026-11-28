@@ -50,3 +50,6 @@ input[type=range] { width: 100%; accent-color: var(--hot); }
 body.bare .app { grid-template-columns: 1fr; }
 body.bare .panel, body.bare #hud, body.bare #status { display: none; }
 #face-row > span:nth-child(2) { grid-column: 2 / 4; display: flex; gap: 4px; }
+#year button small, #kind button small { color: var(--txt-2); margin-left: 5px; font-size: 10px; }
+#year button.on small, #kind button.on small { color: var(--hot); }
+.row > span:nth-child(2):last-child { grid-column: 2 / 4; display: flex; gap: 6px; align-items: center; }

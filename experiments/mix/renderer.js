@@ -8,8 +8,13 @@
 // real field of view, tilt and roll included.
 //
 // Two ways to show them (uMode):
-//   0 anchored  the panorama, with up to 4 flat photos placed where they were taken
+//   0 anchored  the panorama, with up to 6 flat photos placed where they were taken (8 slots,
+//               so photos fading out don't pop while 6 others show)
 //   1 layer B   the panorama, with one flat photo full frame over it (screen space)
+
+// Slots for flat photos (each its own texture unit; WebGL 2 gives at least 16).
+export const SLOTS = 8;
+const S8 = Array.from({ length: SLOTS }, (_, i) => i);
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -20,16 +25,24 @@ const FRAG = `#version 300 es
 precision highp float;
 in vec2 vNdc;
 out vec4 outColor;
-uniform sampler2D uPano, uF0, uF1, uF2, uF3;
+uniform sampler2D uPano, ${S8.map((i) => `uF${i}`).join(', ')};
 uniform float uPanoYaw, uHasPano;
 uniform mat3 uView;
 uniform float uTanHalf, uAspect;
 uniform int uMode, uBlend;
 uniform float uMix, uFeather;
-uniform mat3 uFR[4];     // our world -> each flat camera (x right, y down, z forward)
-uniform vec4 uFP[4];     // focal, k1, k2, fisheye (0/1)
-uniform vec3 uFS[4];     // max(w,h)/w, max(w,h)/h, weight (0 = off)
-uniform float uFL[4];    // how far off-axis a ray may be (tan for perspective, angle for fisheye): the photo's corners
+uniform mat3 uFR[${SLOTS}];     // our world -> each flat camera (x right, y down, z forward)
+uniform vec4 uFP[${SLOTS}];     // focal, k1, k2, fisheye (0/1)
+uniform vec3 uFS[${SLOTS}];     // max(w,h)/w, max(w,h)/h, weight (0 = off)
+uniform float uFL[${SLOTS}];    // how far off-axis a ray may be (tan for perspective, angle for fisheye): the photo's corners
+uniform float uScale;    // anchored photos drawn this many times as wide (in degrees), around their own centre
+// The flat photos' own look, as one group (the panorama keeps its own): the editor's
+// colour destinations and units. Then the age rule: each photo's age 0..1 (uFA, older
+// than the panorama, over a span of years) makes it fainter and/or sepia.
+uniform vec4 uLook;      // brightness, contrast, saturation (1 = as is), hue (degrees)
+uniform vec4 uTint;      // tint colour, amount
+uniform vec2 uAgeRule;   // fainter (0/1), sepia (0/1)
+uniform float uFA[${SLOTS}];
 const float PI = 3.14159265;
 
 vec2 equi(vec3 d, float yaw) {
@@ -41,22 +54,25 @@ vec2 equi(vec3 d, float yaw) {
 // A world direction through a flat camera: image uv, or < 0 if it misses the photo.
 // The lens polynomial bends back on itself far off-axis (for a phone, ~77°), so rays
 // beyond the photo's corners are refused (L) or the photo reappears there as thin rings.
-vec2 project(vec3 d, mat3 R, vec4 P, vec3 S, float L) {
+// Scale K: a ray th degrees off the photo's axis is read as if it were th / K off it, so
+// the photo covers K times the angle, still centred where its camera pointed.
+vec2 project(vec3 d, mat3 R, vec4 P, vec3 S, float L, float K) {
   vec3 c = R * d;
-  if (c.z <= 0.01) return vec2(-1.0);
+  float r = length(c.xy);
+  float th = atan(r, c.z) / K;
+  vec2 dir = r > 1e-6 ? c.xy / r : vec2(0.0);
   vec2 n;
   if (P.w > 0.5) {
-    float r = length(c.xy);
-    float th = atan(r, c.z);
     if (th > L) return vec2(-1.0);
     float t2 = th * th;
     float thd = th * (1.0 + P.y * t2 + P.z * t2 * t2);
-    n = r > 1e-6 ? P.x * thd * c.xy / r : vec2(0.0);
+    n = P.x * thd * dir;
   } else {
-    vec2 p = c.xy / c.z;
-    float r2 = dot(p, p);
-    if (r2 > L * L) return vec2(-1.0);
-    n = P.x * p * (1.0 + P.y * r2 + P.z * r2 * r2);
+    if (th > 1.55) return vec2(-1.0);
+    float t = tan(th);
+    if (t > L) return vec2(-1.0);
+    float r2 = t * t;
+    n = P.x * t * dir * (1.0 + P.y * r2 + P.z * r2 * r2);
   }
   return vec2(0.5 + n.x * S.x, 0.5 + n.y * S.y);
 }
@@ -79,14 +95,35 @@ vec3 blend(vec3 a, vec3 b, int m) {
   return b;
 }
 
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 hueRotate(vec3 c, float deg) {
+  float a = radians(deg);
+  vec3 k = vec3(0.57735);
+  return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));
+}
+vec3 grade(vec3 c, float age) {
+  c *= uLook.x;
+  c = (c - 0.5) * uLook.y + 0.5;
+  c = mix(vec3(luma(c)), c, uLook.z);
+  if (uLook.w != 0.0) c = hueRotate(c, uLook.w);
+  vec3 tinted = uTint.rgb * (luma(c) / max(luma(uTint.rgb), 0.05)); // like a 'color' blend
+  c = mix(c, tinted, uTint.a);
+  if (uAgeRule.y > 0.5) {
+    vec3 sep = vec3(dot(c, vec3(0.393, 0.769, 0.189)), dot(c, vec3(0.349, 0.686, 0.168)), dot(c, vec3(0.272, 0.534, 0.131)));
+    c = mix(c, sep * 0.95, age);
+  }
+  return clamp(c, 0.0, 1.0);
+}
+// How much of a photo shows: fainter with age when the rule says so (to 15% at full age).
+float ageAlpha(float age) { return uAgeRule.x > 0.5 ? 1.0 - 0.85 * age : 1.0; }
+
 vec4 flatPhoto(int i, vec3 d) {
   vec2 uv;
   vec3 col;
-  if (i == 0) { uv = project(d, uFR[0], uFP[0], uFS[0], uFL[0]); col = texture(uF0, uv).rgb; }
-  else if (i == 1) { uv = project(d, uFR[1], uFP[1], uFS[1], uFL[1]); col = texture(uF1, uv).rgb; }
-  else if (i == 2) { uv = project(d, uFR[2], uFP[2], uFS[2], uFL[2]); col = texture(uF2, uv).rgb; }
-  else { uv = project(d, uFR[3], uFP[3], uFS[3], uFL[3]); col = texture(uF3, uv).rgb; }
-  return vec4(col, edge(uv) * uFS[i].z);
+  if (uFS[i].z <= 0.0) return vec4(0.0); // an empty slot: skip the lens maths
+${S8.map((i) => `  ${i ? 'else ' : ''}if (i == ${i}) { uv = project(d, uFR[${i}], uFP[${i}], uFS[${i}], uFL[${i}], uScale); col = texture(uF${i}, uv).rgb; }`).join('\n')}
+  else return vec4(0.0);
+  return vec4(grade(col, uFA[i]), edge(uv) * uFS[i].z * ageAlpha(uFA[i]));
 }
 
 void main() {
@@ -96,7 +133,7 @@ void main() {
   vec3 col = pano;
   if (uMode == 0) {
     // Each photo keeps its slot while it shows (no re-uploads as the order changes).
-    for (int i = 3; i >= 0; i--) {
+    for (int i = ${SLOTS - 1}; i >= 0; i--) {
       vec4 f = flatPhoto(i, d);
       col = mix(col, blend(col, f.rgb, uBlend), f.a * uMix);
     }
@@ -106,8 +143,8 @@ void main() {
     float photoAspect = uFS[0].y / uFS[0].x; // w / h
     vec2 k = uAspect > photoAspect ? vec2(1.0, photoAspect / uAspect) : vec2(uAspect / photoAspect, 1.0);
     vec2 uv = 0.5 + (s - 0.5) * k;
-    vec3 b = texture(uF0, uv).rgb;
-    col = uFS[0].z > 0.0 ? mix(pano, blend(pano, b, uBlend), uMix) : pano;
+    vec3 b = grade(texture(uF0, uv).rgb, uFA[0]);
+    col = uFS[0].z > 0.0 ? mix(pano, blend(pano, b, uBlend), uMix * ageAlpha(uFA[0])) : pano;
   }
   outColor = vec4(col, 1.0);
 }`;
@@ -123,8 +160,8 @@ export class MixRenderer {
     this.gl = gl;
     this.prog = program(gl, VERT, FRAG);
     this.u = {};
-    for (const n of ['uPano', 'uF0', 'uF1', 'uF2', 'uF3', 'uPanoYaw', 'uHasPano', 'uView', 'uTanHalf', 'uAspect', 'uMode', 'uBlend', 'uMix', 'uFeather']) this.u[n] = gl.getUniformLocation(this.prog, n);
-    for (const n of ['uFR', 'uFP', 'uFS', 'uFL']) this.u[n] = gl.getUniformLocation(this.prog, `${n}[0]`);
+    for (const n of ['uPano', ...S8.map((i) => `uF${i}`), 'uPanoYaw', 'uHasPano', 'uView', 'uTanHalf', 'uAspect', 'uMode', 'uBlend', 'uMix', 'uFeather', 'uScale', 'uLook', 'uTint', 'uAgeRule']) this.u[n] = gl.getUniformLocation(this.prog, n);
+    for (const n of ['uFR', 'uFP', 'uFS', 'uFL', 'uFA']) this.u[n] = gl.getUniformLocation(this.prog, `${n}[0]`);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -132,7 +169,7 @@ export class MixRenderer {
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     this.pano = { tex: texture(gl, true), yaw: 0, has: false };
-    this.flats = Array.from({ length: 4 }, () => ({ tex: texture(gl, false), cam: null, img: null }));
+    this.flats = Array.from({ length: SLOTS }, () => ({ tex: texture(gl, false), cam: null, img: null }));
   }
 
   setPano(img, compassDeg) {
@@ -149,10 +186,17 @@ export class MixRenderer {
     F.img = flat.img;
     F.cam = flat.cam;
     F.weight = flat.weight ?? 1; // 0..1, for fading in and out
+    F.age = flat.age ?? 0; // 0..1, for the age rule
+  }
+
+  // The flat photos' look (the editor's names and units) and the age rule.
+  setLook(look, rule = { fainter: false, sepia: false }) {
+    this.look = look;
+    this.rule = rule;
   }
 
   // view: { yaw, pitch, fov, roll? }; mode 0–2; blend: { mode, mix }; feather 0..0.5
-  render(view, mode, { mode: blendMode, mix }, feather) {
+  render(view, mode, { mode: blendMode, mix }, feather, scale = 1) {
     const gl = this.gl;
     const c = this.canvas;
     const w = Math.round(c.clientWidth * devicePixelRatio);
@@ -168,16 +212,18 @@ export class MixRenderer {
       gl.bindTexture(gl.TEXTURE_2D, F.tex);
       gl.uniform1i(this.u[`uF${i}`], 1 + i);
     });
-    const R = new Float32Array(36);
-    const P = new Float32Array(16);
-    const S = new Float32Array(12);
-    const L = new Float32Array(4);
+    const R = new Float32Array(9 * SLOTS);
+    const P = new Float32Array(4 * SLOTS);
+    const S = new Float32Array(3 * SLOTS);
+    const L = new Float32Array(SLOTS);
+    const A = new Float32Array(SLOTS);
     this.flats.forEach((F, i) => {
       if (!F.cam) return;
       R.set(F.cam.toCam, i * 9);
       P.set([F.cam.focal, F.cam.k1, F.cam.k2, F.cam.fisheye ? 1 : 0], i * 4);
       S.set([F.cam.sx, F.cam.sy, F.weight ?? 1], i * 3);
       L[i] = F.cam.limit;
+      A[i] = F.age || 0;
     });
     gl.uniformMatrix3fv(this.u.uFR, false, R);
     gl.uniform4fv(this.u.uFP, P);
@@ -192,6 +238,12 @@ export class MixRenderer {
     gl.uniform1i(this.u.uBlend, blendMode);
     gl.uniform1f(this.u.uMix, mix);
     gl.uniform1f(this.u.uFeather, feather);
+    gl.uniform1f(this.u.uScale, scale);
+    gl.uniform1fv(this.u.uFA, A);
+    const k = this.look || {};
+    gl.uniform4f(this.u.uLook, k.brightness ?? 1, k.contrast ?? 1, k.saturation ?? 1, k.hue ?? 0);
+    gl.uniform4f(this.u.uTint, k.tint_r ?? 1, k.tint_g ?? 0.55, k.tint_b ?? 0.2, k.tint ?? 0);
+    gl.uniform2f(this.u.uAgeRule, this.rule?.fainter ? 1 : 0, this.rule?.sepia ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }
