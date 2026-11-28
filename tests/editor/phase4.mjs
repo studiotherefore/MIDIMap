@@ -110,6 +110,8 @@ check('panel: × removes a mapping', (await ev(() => window.blend.profiles.bindi
 await page.click('[data-arm="glance"]');
 await midi(0xb0, 50, 100);
 check('learn from the panel (glance, not on screen)', (await ev(() => window.blend.profiles.bindingsFor('glance')[0]?.src)) === 'cc:1:50');
+// The upload follows the learn a moment later: give it up to 3 s (a busy full run once looked too soon).
+for (let t = 0; t < 30 && !server.profiles['minilab 3']?.bindings.some((b) => b.src === 'cc:1:50'); t++) await wait(100);
 check('profile synced', server.profiles['minilab 3']?.bindings.some((b) => b.src === 'cc:1:50'));
 
 // Profiles.

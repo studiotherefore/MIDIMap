@@ -8,6 +8,8 @@ const OUT = fileURLToPath(new URL('./output/', import.meta.url)); // git-ignored
 
 const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: !process.env.HEADED, args: ['--mute-audio'] });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+// Never the real online MIDI profiles (or projects): they stay untouched.
+await ctx.route(/\/api\/(projects|midi)/, (r) => r.fulfill({ json: { projects: {}, profiles: {}, updated: {} } }));
 // The shared looks database is faked, so nothing real is written.
 const saved = {};
 await ctx.route('**/api/presets**', (route) => {
@@ -140,7 +142,7 @@ check('delete look', !('parity test' in saved));
 
 // MIDI: fixed MiniLab mapping, pads, and learn
 await ev(() => window.__midi(0xb0, 74, 127));
-check('knob 1 (CC 74) sets mix; slider follows', (await S('mix')) === 1 && (await page.inputValue('#mix')) === '1');
+check('knob 1 (CC 74) sets mix; slider follows', (await S('mix')) === 1 && (await page.inputValue('#mix')) === '1', `mix ${await S('mix')}, slider ${await page.inputValue('#mix')}, profile ${await ev(() => window.blend.profiles.current)}, cc74 → ${await ev(() => window.blend.profiles.profile.bindings.filter((b) => b.src.endsWith(':74')).map((b) => b.to).join(' '))}`);
 await ev(() => window.__midi(0xc0, 0));
 check('pad 1 (program 0) goes to place 1', (await q('#status')).includes('Times Square') || await has('#slots .slot:nth-child(1)', 'on'));
 await ev(() => [...document.querySelectorAll('.fx-row')].find((r) => r.textContent.startsWith('instability')).querySelector('.learn').click());

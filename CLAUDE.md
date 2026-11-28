@@ -17,10 +17,9 @@ Three parts, one codebase:
    MIDI learn, keyboard stand-in controller, Arturia MiniLab 3 support. Web only.
 2. **Experiments** (`experiments/`): a series of small, separate studies on
    Mapillary imagery (open, CC-BY-SA, pixels readable). The author is using
-   them to decide how recording and editing sequences should work. 1–3 led to
-   the editor (frozen); current front line: **experiment 4, performance
-   recorder** (`experiments/record/`), overdub built; next: decide where the
-   recorder goes.
+   them to decide how recording and editing sequences should work. 1–4 are
+   frozen (3 became the editor, 4's recorder moved into it on 2026-11-27);
+   current front line: **experiment 5, 360° + flat** (`experiments/mix/`).
 3. **The MIDIMap app** (`app/`): a small Electron app that opens the editor
    (since phase 2; experiment 3 before) and publishes a Syphon source
    "MIDIMap" at 1920×1080 (30 or 60 fps).
@@ -30,8 +29,8 @@ Three parts, one codebase:
    with experiment 3), 2 (live, output window, app), 3 (projects), 4
    (MIDI panel, controller profiles), 5 (run strip, loop, place details),
    6 (Street View as a source) and 7 (site: the editor is the front page)
-   are done; 8 (sequences) runs as experiments first: **experiment 4,
-   performance recorder** (`experiments/record/`) is built.
+   are done; 8 (sequences): experiment 4's **performance recorder** moved
+   into the editor (2026-11-27).
 
 ## The author and how to work with them
 
@@ -348,11 +347,22 @@ stay frozen (experiment 3 started as a copy of 2).
   pinned. 22 checks (`tests/editor/demo.mjs`); `tests/editor/appdemo.mjs`
   does it in the app (opens demo, D, W, then blocks Mapillary and plays every
   pad in the editor and the Syphon output).
+- **Phase 8, the recorder in the editor** (2026-11-27): experiment 4's
+  `app.js`, `index.html`, `editor.css` became the editor's, with the editor's
+  later work carried over (perform view, controller map, warm-up, `findRun` /
+  `searching`, `pic()` / `loadRun()`); `editor/recorder.js` is experiment 4's
+  (with the late-step fix). Everything under "Experiment 4" below (takes,
+  overdub, the sequencer layout, the info tab) now describes the editor.
+  Mirror channel `midimap-editor`; takes stay in `midimap.record.takes.v1`
+  (so takes made in experiment 4 appear). **W plays takes; warm-up moved to
+  U.** In the perform view the take bar and take chips stay, the lanes fold
+  away. Experiment 4 stays as it was (frozen). The take, take2, overdub and
+  seqlayout suites now run on `/editor/`; phase5 uses the info tab.
 - Verified 2026-10-01 with Playwright: 42 parity checks (keys, mouse, fake
   MiniLab, learn, looks with a faked API, output mirroring, recording), the
   clock and kick timing tests.
 
-### Experiment 4: performance recorder (`experiments/record/`, phase 8)
+### Experiment 4: performance recorder (`experiments/record/`, phase 8; frozen, in the editor since 2026-11-27)
 
 - A copy of the editor (paths `../lib`, `../../js`; its own mirror channel
   `midimap-record` and open-project key `midimap.record.current.v1`, so the
@@ -420,6 +430,42 @@ stay frozen (experiment 3 started as a copy of 2).
   (`markLoopButtons`). The top bar's "rec" is now **video** (V). Tab hover
   no longer looks selected. 35 checks (`tests/editor/seqlayout.mjs`, at
   1512×860: 5 lanes visible without scrolling).
+
+### Experiment 5: 360° + flat (`experiments/mix/`, 2026-11-27)
+
+A small study page (not a copy of the editor): the editor's 8 demo places
+(pinned runs), a 360° run playing, and flat (non-360°) photos found around the
+360° camera from the coverage tiles (a small map: green 360° runs, amber flat
+photos), details by id (`computed_rotation`, `camera_type`,
+`camera_parameters` [focal, k1, k2], width, height). `renderer.js`
+(`MixRenderer`) projects each view ray through a flat photo's own camera:
+rotation from the angle-axis `computed_rotation` (world ENU → camera x right,
+y down, z forward; checked: forward heading = `computed_compass_angle` to
+0.1°), perspective or fisheye lens (OpenSfM models), soft edges. Two
+modes, keys **A / B**: **anchored** (up to 4 flat photos within 15/30/60 m
+drawn inside the panorama where their cameras pointed; the author's favourite,
+2026-11-27), **layer b** (full frame over the 360° view: at each step the
+nearest flat photo within reach facing the way you look, staying with the same
+flat run within 5 m, none rather than a far one; it used to hold one run's
+nearest photo for up to 80 m, "sticks too long"). A third, **alone** (C: a
+flat run by itself through its own camera, view roll = −camera roll), was
+removed at the author's request (2026-11-27; in git history). 1–8 places,
+Space/←→, [ ] blend, − =
+mix, , . count, E edges, H picture only. In A, photos **fade** in and out
+(`drawAnchored`: per photo id, 0 / 0.8 / 2 s, smoothstep; each keeps its
+renderer slot while showing, so no re-uploads) and **face the photos** (F
+on/off, G / Shift+G next; eases yaw/pitch onto the photo's camera like hold
+the sun; dragging or ↑↓ lets go; following the road is eased too, so letting
+go turns back rather than jumping). 20 checks (`tests/editor/mix.mjs`).
+Still to try (the author, 2026-11-27): choose which flat photos (newest,
+oldest, a year, a kind of camera); A in the editor as a layer.
+**Lens limit**: OpenSfM's polynomial (focal, k1, k2) bends back far off-axis
+(a phone: ~77°), so a photo reappeared as thin bright lines across the view;
+`lensLimit()` stops each photo at its corners (+2%, never past the fold).
+Findings: flat coverage is dense (225 flat photos within 60 m of the Times
+Square start, 1,080 at Shibuya; phones, dashcams, GoPro fisheyes);
+the Graph API's bbox search gave 158/86/74/7 for the same spot, so the tiles
+it is.
 
 ### Cloudflare Worker (`src/worker.js`)
 
@@ -513,6 +559,12 @@ Browsers, testing and tools:
   change that. To read another tab's experiment state, listen on the
   BroadcastChannel from a tab on the same origin.
 - Chrome asks MIDI permission even without sysex; that DevTools notice is harmless.
+- **Every browser test must fake all three online stores** (`/api/projects`,
+  `/api/presets`, `/api/midi`): parity faked only looks, so it read the
+  author's real MiniLab profile (a remapped knob 1 broke a check) and wrote it
+  back on its learn step (2026-11-27: nothing lost; its `cc:1:30 →
+  instability` binding in the real profile probably came from it). All
+  suites now route the three.
 - **A deploy uploads every untracked folder** not in `.assetsignore` (the
   author's `screenshots/` went public once, 2026-10-03, and was taken down).
   Before deploying, look at `git status` for new folders.
@@ -535,12 +587,12 @@ Browsers, testing and tools:
   (`npm test … | grep -q "all checks passed" && git commit … && npm run deploy`);
   once, a chain committed despite a failed check.
 
-## Next steps (the author's direction as of 2026-10-03)
+## Next steps (the author's direction as of 2026-11-27)
 
-See `HANDOFF.md`. In short: overdub in experiment 4 is built (the author
-tries it next; more undo levels only if practice shows the need); then
-decide with the author whether the recorder moves into the editor or another
-sequencing experiment comes first (step sequencer, clip launcher). Later: try the
-external MIDI clock with a real device; place banks; 360° vs flat
-"perspective collisions"; a Mapillary image cache on Cloudflare leading to
-offline performance packs; an offline 4K/ProRes render from takes; sound.
+See `HANDOFF.md`. In short: the recorder is in the editor; experiment 5
+(360° + flat): the author chose A (anchored); fading and "face the photos"
+added; next to try: choosing which flat photos, then A in the editor as a layer. MIDI mapping comes back later (the real MiniLab profile maps
+knobs 1–4 on channel 1 to brightness (as an endless knob, probably by
+mistake) / contrast / saturation / hue, over mix / delay / dissolve / speed).
+Later: external MIDI clock with a real device; place banks; offline
+performance packs; an offline 4K/ProRes render from takes; sound.

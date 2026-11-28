@@ -7,6 +7,8 @@ const { chromium } = require('playwright');
 const OUT = fileURLToPath(new URL('./output/', import.meta.url)); // git-ignored
 const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--mute-audio'] });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+// Never the real online MIDI profiles (or projects): they stay untouched.
+await ctx.route(/\/api\/(projects|midi)/, (r) => r.fulfill({ json: { projects: {}, profiles: {}, updated: {} } }));
 await ctx.route('**/api/presets**', (r) => r.fulfill({ json: { presets: {} } }));
 // Record when the photo changes, in absolute time, in every page.
 await ctx.addInitScript(() => {

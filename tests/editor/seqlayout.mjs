@@ -11,7 +11,7 @@ await ctx.route(/\/api\/(projects|presets|midi)/, (r) => r.fulfill({ json: { pre
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-await page.goto('http://localhost:8000/experiments/record/');
+await page.goto('http://localhost:8000/editor/');
 await page.waitForFunction(() => /buffered (\d+)/.test(document.querySelector('#hud-buffer')?.textContent) && +RegExp.$1 >= 20, null, { timeout: 90000 });
 const ev = (f, a) => page.evaluate(f, a);
 const key = (k) => page.keyboard.press(k);

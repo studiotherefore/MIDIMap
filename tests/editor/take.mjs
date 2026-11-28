@@ -20,7 +20,7 @@ await ctx.addInitScript(() => {
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-const URL_ = 'http://localhost:8000/experiments/record/';
+const URL_ = 'http://localhost:8000/editor/';
 const ready = (n = 25) => page.waitForFunction((n) => /buffered (\d+)/.test(document.querySelector('#hud-buffer')?.textContent) && +RegExp.$1 >= n, n, { timeout: 90000 });
 await page.goto(URL_);
 await ready();

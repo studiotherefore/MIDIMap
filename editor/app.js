@@ -1,7 +1,9 @@
 // MIDIMap editor (phase 1 of EDITOR-PLAN.md): experiment 3's engine (copied, so
 // experiment 3 stays frozen) in the editor layout: map + layers + blend on the
-// left, the output monitor in the middle, effects/camera/audio/output on the
+// left, the output monitor in the middle, effects/camera/audio/output/info on the
 // right, places as pads along the bottom, tempo in the top bar.
+// Phase 8 (2026-11-27): experiment 4's performance recorder moved in: takes on
+// the beat, overdub, the timeline under the monitor (recorder.js).
 
 /* global maplibregl */
 import { readToken, makeGraph, TILES, imagesNearFromTiles, bearing, distance, Run } from '../experiments/lib/mapillary.js';
@@ -13,6 +15,7 @@ import { ProjectStore, PROJECT_VERSION, migrate, fingerprint, download } from '.
 import { Profiles, parse, srcOf, describe, shortName, hardwareName, MINILAB, PROFILE_VERSION } from './midi.js';
 import { StreetViewLayer, SV_EFFECTS } from './streetview.js';
 import { VideoRecorder, SIZES, loadVideoSettings, saveVideoSettings, describeVideo } from '../experiments/lib/video-recorder.js';
+import { Recorder, prepare, frameAt, laneOf, clearLane, trim, overdub, LANE_LABEL, LANE_TITLE } from './recorder.js';
 import { DEFAULT_LOCATIONS } from '../js/locations.js';
 import { initWarm, warmIds, warmRunData, hydrate, warmPhotoURL, warmPlace } from './warm.js';
 
@@ -83,7 +86,7 @@ Object.defineProperty(window.blend, 'fade', { get: () => fade }); // for tests a
 // ---- photos -----------------------------------------------------------------------
 
 const images = new Map(); // url -> { ready, img }
-await initWarm(); // which photos are kept on this computer (warm-up, W)
+await initWarm(); // which photos are kept on this computer (warm-up, U)
 
 // id: the photo's Mapillary id; a warmed photo comes from this computer instead of the network.
 function photo(url, id) {
@@ -452,7 +455,7 @@ function setKick(type) {
 if (!OUTPUT) {
   const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 25)'], { type: 'text/javascript' })));
   ticker.onmessage = () => {
-    if (S.playing) kick.schedule(beatAfter, beatMs());
+    if (S.playing || takePlaying()) kick.schedule(beatAfter, beatMs());
     else kick.reset();
   };
 }
@@ -524,6 +527,7 @@ function tick(now) {
     fx.render(look, now, OUTPUT || recorder ? fade : 1);
     if (recorder) recorder.frame($('#view'));
   }
+  if (!OUTPUT) takeTick(dt * 1000, now);
   hud(now);
   if (!OUTPUT) postIfMoved();
   requestAnimationFrame(tick);
@@ -604,7 +608,7 @@ function buffered() {
 // by a newer one while it was loading gives up, so the last one asked for wins.
 let nav = 0;
 
-// A warmed run (W) needs no network for its kept part; any other loads from Mapillary.
+// A warmed run (U) needs no network for its kept part; any other loads from Mapillary.
 async function loadRun(sequenceId) {
   const kept = await warmRunData(sequenceId);
   return kept ? hydrate(new Run(graph, sequenceId), kept) : new Run(graph, sequenceId).load();
@@ -809,6 +813,7 @@ function saveSlots() {
 function goSlot(n) {
   const slot = slots[n - 1];
   if (!slot) return;
+  if (slot.take) { currentSlot = n; markSlots(); return launchTake(slot.take); }
   currentSlot = n;
   markSlots();
   map.jumpTo({ center: [slot.lng, slot.lat], zoom: 16 });
@@ -844,6 +849,11 @@ function storeSlot(n) {
   status(`Stored this photo in slot ${n}. Press ${n} to come back to it.`);
 }
 
+// A take's length, read from storage (the pads are drawn before the takes are loaded).
+function storedTakeBeats(name) {
+  try { return JSON.parse(localStorage.getItem('midimap.record.takes.v1'))?.[name]?.beats || 0; } catch { return 0; }
+}
+
 // The places row: one pad per slot. Click = go; double-click the name to rename;
 // the ⤓ button (or Option+number) stores the playing photo there.
 function renderSlots() {
@@ -854,7 +864,7 @@ function renderSlots() {
     pad.dataset.learn = `place.${n}`;
     pad.title = `Key ${n}`;
     pad.innerHTML = `<span class="n"><b>${n}</b><span class="name" spellcheck="false" title="Double-click to rename"></span></span>` +
-      `<span class="src${slot.source === 'sv' ? ' sv' : ''}">${slot.source === 'sv' ? 'street view · exact view' : slot.sequence ? 'mapillary · exact photo' : 'mapillary · nearest run'}</span>` +
+      `<span class="src${slot.take ? ' tk' : slot.source === 'sv' ? ' sv' : ''}">${slot.take ? `take · ${storedTakeBeats(slot.take) ? `${storedTakeBeats(slot.take)} beats` : 'missing'}` : slot.source === 'sv' ? 'street view · exact view' : slot.sequence ? 'mapillary · exact photo' : 'mapillary · nearest run'}</span>` +
       `<button class="store" title="Store the playing photo here (Option+${n})">⤓</button><span class="warm"></span>`;
     const name = pad.querySelector('.name');
     name.textContent = slot.name;
@@ -946,6 +956,7 @@ function sync() {
     setSw('#loop', S.loop);
     $('#loop-in').classList.toggle('on', S.loopIn !== null);
     $('#loop-out').classList.toggle('on', S.loopOut !== null);
+    markLoopButtons();
   }
 }
 
@@ -1009,7 +1020,6 @@ function tabs(bar, attr) {
   }
 }
 tabs('#insp-tabs', 'tab');
-tabs('#below-tabs', 'below');
 
 // The places row folds away (P).
 const togglePads = () => $('#pads').classList.toggle('closed');
@@ -1028,6 +1038,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.target.closest('input, select, [contenteditable]')) return;
+  // ⌘Z: undo (again: redo) the last overdub. In a text field it stays the field's own undo.
+  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ' && !OUTPUT) { e.preventDefault(); undoOverdub(); return; }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if (e.code === 'ArrowRight') step(1);
   else if (e.code === 'ArrowLeft') step(-1);
@@ -1041,8 +1053,12 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyS') toggleSun();
   else if (e.code === 'KeyG' && !OUTPUT) setSource(S.source === 'sv' ? 'mapillary' : 'sv');
   else if (e.code === 'KeyV') toggleRecord();
-  else if (e.code === 'Escape') { cancelLearn(); $('#midi-panel').hidden = true; $('#site-menu').hidden = true; closeProjectMenu(); }
+  else if (e.code === 'Escape') { cancelLearn(); $('#midi-panel').hidden = true; $('#site-menu').hidden = true; closeProjectMenu(); $('#take-menu').hidden = true; $('#take-menu-btn').classList.remove('on'); }
   else if (e.code === 'KeyM' && !OUTPUT) setLearnMode(!learnMode);
+  else if (e.code === 'KeyQ' && e.shiftKey && !OUTPUT) toggleOverdub();
+  else if (e.code === 'KeyQ' && !OUTPUT) toggleTakeRecord();
+  else if (e.code === 'KeyW' && e.shiftKey && !OUTPUT) { take.loop = !take.loop; renderTake(); }
+  else if (e.code === 'KeyW' && !OUTPUT) toggleTakePlay();
   else if (e.code === 'KeyI' && e.shiftKey && !OUTPUT) toggleLoop();
   else if (e.code === 'KeyI' && !OUTPUT) setLoopPoint('in');
   else if (e.code === 'KeyO' && !OUTPUT) setLoopPoint('out');
@@ -1680,8 +1696,8 @@ showVideoSettings();
 
 function recordButtons(on) {
   for (const b of [$('#record'), $('#record-2')]) b.classList.toggle('on', on);
-  $('#record').innerHTML = on ? 'stop <kbd>V</kbd>' : 'rec <kbd>V</kbd>';
-  $('#record-2').textContent = on ? 'stop recording' : 'record';
+  $('#record').innerHTML = on ? 'stop <kbd>V</kbd>' : 'video <kbd>V</kbd>';
+  $('#record-2').textContent = on ? 'stop video' : 'record video';
 }
 
 async function toggleRecord() {
@@ -2417,7 +2433,7 @@ if (!OUTPUT) {
   setInterval(renderMidiPanel, 150); // activity lights and the last message
   addEventListener('resize', placeBadges);
   document.addEventListener('scroll', placeBadges, true);
-  for (const t of document.querySelectorAll('#insp-tabs [data-tab], #below-tabs [data-below]')) t.addEventListener('click', () => setTimeout(placeBadges, 0));
+  for (const t of document.querySelectorAll('#insp-tabs [data-tab]')) t.addEventListener('click', () => setTimeout(placeBadges, 0));
   profiles.syncNow().then(() => renderLearn()).catch(() => {});
   setInterval(() => profiles.syncNow().catch(() => {}), 30000);
   renderLearn();
@@ -2427,6 +2443,7 @@ if (!OUTPUT) {
 // ---- the run strip, the loop, place details (phase 5) ---------------------------------------
 
 function setLoopPoint(which) {
+  if (takeContext()) return setTakeLoopPoint(which);
   if (!S.runA) return;
   if (which === 'in') S.loopIn = S.index; else S.loopOut = S.index;
   if (S.loopIn !== null && S.loopOut !== null && S.loopIn > S.loopOut) [S.loopIn, S.loopOut] = [S.loopOut, S.loopIn];
@@ -2438,6 +2455,7 @@ function setLoopPoint(which) {
 const loopSpanAny = () => S.loopIn !== null && S.loopOut !== null && S.loopOut > S.loopIn;
 
 function toggleLoop() {
+  if (takeContext()) { take.loop = !take.loop; renderTake(); return status(take.loop ? 'Take loop on.' : 'Take loop off: it stops at the end.'); }
   if (!loopSpanAny()) return status('Set loop in (I) and loop out (O) first.');
   S.loop = !S.loop;
   if (S.loop) prefetch(S.index);
@@ -2449,6 +2467,7 @@ function renderLoop() {
   setSw('#loop', S.loop);
   $('#loop-in').classList.toggle('on', S.loopIn !== null);
   $('#loop-out').classList.toggle('on', S.loopOut !== null);
+  markLoopButtons();
   factsKey = '';
   runFacts();
   drawStrip();
@@ -2503,13 +2522,22 @@ function drawStrip() {
   for (let k = buffered(); k > 0; k--) { j = nextIndex(j); g.fillRect(x(j) - cell / 2, 6 * dpr, cell, h - 12 * dpr); }
   g.fillStyle = stripColours['--live'];
   g.fillRect(x(S.index) - dpr, 0, 2 * dpr, h);
+  // Where you are, in words, on whichever side has room.
+  const label = `photo ${S.index + 1} / ${N}`;
+  g.font = `${10 * dpr}px "SF Mono", ui-monospace, Menlo, monospace`;
+  const tw = g.measureText(label).width;
+  const lx = x(S.index) > w / 2 ? 6 * dpr : w - tw - 6 * dpr;
+  g.fillStyle = 'rgba(10,10,10,.75)';
+  g.fillRect(lx - 3 * dpr, 4 * dpr, tw + 6 * dpr, h - 8 * dpr);
+  g.fillStyle = '#b8b2a4';
+  g.textBaseline = 'middle';
+  g.fillText(label, lx, h / 2);
 }
 
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 let factsKey = '';
 function runFacts() {
   $('#strip').hidden = S.source === 'sv';
-  $('#strip').nextElementSibling.hidden = S.source === 'sv';
   if (S.source === 'sv') return svFacts();
   const A = S.runA;
   const a = A && A.at(S.index);
@@ -2602,7 +2630,7 @@ if (!OUTPUT) {
   strip.addEventListener('pointerdown', (e) => { if (learnMode) return; strip.setPointerCapture(e.pointerId); goTo(e); });
   strip.addEventListener('pointermove', (e) => { if (strip.hasPointerCapture(e.pointerId)) goTo(e); });
   strip.addEventListener('pointerup', () => { if (S.runA) prefetch(S.index); });
-  for (const t of document.querySelectorAll('#below-tabs [data-below]')) t.addEventListener('click', () => { factsKey = ''; placeKey = ''; });
+  for (const t of document.querySelectorAll('#insp-tabs [data-tab]')) t.addEventListener('click', () => { factsKey = ''; placeKey = ''; });
   controls.set('loop', { id: 'loop', label: 'loop on/off', kind: 'toggle', get: () => S.loop, flip: toggleLoop });
   controls.set('loop.in', { id: 'loop.in', label: 'loop in (here)', kind: 'trigger', run: () => setLoopPoint('in') });
   controls.set('loop.out', { id: 'loop.out', label: 'loop out (here)', kind: 'trigger', run: () => setLoopPoint('out') });
@@ -2730,7 +2758,708 @@ if (!OUTPUT) {
   for (const a of document.querySelectorAll('#site-menu a')) a.addEventListener('click', () => { $('#site-menu').hidden = true; $('#site-btn').classList.remove('on'); });
 }
 
-// ---- demo prep: the perform view (D), the controller map, warming up places (W) ----------------
+// ---- the performance recorder (phase 8, from experiment 4; takes: recorder.js) --------------
+// Q records a take (it starts on the beat line before, and ends on a whole
+// beat); W plays it from the next beat. Playback sets the same state the
+// output follows; muted lanes stay in your hands. Takes are kept in this browser.
+
+const TAKES_KEY = 'midimap.record.takes.v1';
+const takeRec = new Recorder();
+const take = {
+  all: (() => { try { return JSON.parse(localStorage.getItem(TAKES_KEY)) || {}; } catch { return {}; } })(),
+  current: null,  // name of the selected take
+  prep: null,     // prepare(take) for playback
+  playing: false, pendingAt: 0, beat: 0, lastFrame: -1,
+  loop: true, reverse: false, rate: 1,
+  mute: new Set(), solo: new Set(),
+  recAcc: 0, recAt: 0,
+};
+function takePlaying() { return take.playing || take.pendingAt > 0; }
+const saveTakes = () => { try { localStorage.setItem(TAKES_KEY, JSON.stringify(take.all)); } catch { status('Could not keep the takes in this browser (storage full?): export them.', true); } };
+const round = (v, n = 3) => (typeof v === 'number' ? +v.toFixed(n) : v);
+
+// What a take records: everything the output follows except the tempo.
+function takeState() {
+  const st = {
+    source: S.source, dir: S.dir,
+    pitch: round(S.pitch, 2), yawOffset: round(S.yawOffset, 2), glance: round(S.glance, 2), fov: round(S.fov, 2), sun: S.sun, follow: S.follow,
+    mode: S.mode, mix: round(S.mix), smooth: round(S.smooth), bMode: S.bMode, delay: S.delay, runB: S.bMode === 'run' ? S.runB?.id || null : null,
+    live: S.live, kick: kick.type,
+  };
+  if (S.source === 'sv' && sv?.ready) {
+    st['sv.pano'] = sv.engine.pano.getPano();
+    st['sv.heading'] = round(sv.engine.heading, 1);
+    st['sv.pitch'] = round(sv.engine.pitch, 1);
+  } else if (S.runA) {
+    st.run = S.runA.id;
+    st.index = S.index;
+    st.image = S.runA.ids[S.index];
+  }
+  for (const k of Object.keys(neutralLook())) st[`look.${k}`] = round(look[k], 4);
+  return st;
+}
+
+// A lane plays from the take unless it's muted, another is soloed, or an overdub has taken it over.
+const laneOn = (lane) => !take.od?.open.has(lane) && (take.solo.size ? take.solo.has(lane) : !take.mute.has(lane));
+let svBusy = false;
+let runBusy = null;
+
+// Put the picture where the take was at this frame (only the lanes that are on).
+function applyTakeState(st) {
+  const on = (k) => laneOn(laneOf(k));
+  if (on('source')) {
+    if (st.source === 'sv' && st['sv.pano']) {
+      if ((S.source !== 'sv' || sv.where()?.pano !== st['sv.pano']) && !svBusy) {
+        svBusy = true;
+        setSource('sv', { pano: st['sv.pano'], heading: st['sv.heading'], pitch: st['sv.pitch'] }).finally(() => { svBusy = false; });
+      } else if (sv.ready) {
+        sv.engine.heading = st['sv.heading'];
+      }
+    } else if (st.source === 'mapillary') {
+      if (S.source === 'sv') setSource('mapillary', null);
+      if (st.run && S.runA?.id !== st.run) {
+        if (runBusy !== st.run) { runBusy = st.run; startRun(st.run, st.image).finally(() => { runBusy = null; }); }
+      } else if (S.runA && st.index !== undefined && S.index !== st.index) {
+        S.index = st.index;
+        prefetch(st.index);
+      }
+      if (st.dir) S.dir = take.reverse ? -st.dir : st.dir; // load ahead the way the take is going
+    }
+  }
+  for (const k of ['pitch', 'yawOffset', 'glance', 'fov', 'follow', 'mode', 'mix', 'smooth', 'delay']) if (on(k) && st[k] !== undefined) S[k] = st[k];
+  if (S.source === 'sv') svYaw = S.yawOffset; // the heading above already holds the turn
+  if (on('sun') && st.sun !== S.sun) S.sun = st.sun;
+  if (on('bMode') && st.bMode !== S.bMode) {
+    if (st.bMode === 'run' && st.runB && S.runB?.id !== st.runB) useRunB(st.runB, null); else setBMode(st.bMode);
+  }
+  if (on('live') && st.live !== undefined && st.live !== S.live) S.live = st.live;
+  if (on('kick') && st.kick && st.kick !== kick.type) setKick(st.kick);
+  let looked = false;
+  for (const k of Object.keys(neutralLook())) if (on(`look.${k}`) && st[`look.${k}`] !== undefined && look[k] !== st[`look.${k}`]) { look[k] = st[`look.${k}`]; looked = true; }
+  if (looked && !OUTPUT) refreshEffects(); // the sliders follow the take, so you can see where you'd be playing over
+  sync();
+}
+
+function toggleTakeRecord() {
+  const now = performance.now();
+  if (takeRec.take) {
+    const t = takeRec.stop(S.bpm);
+    let n = 1;
+    while (`take ${n}` in take.all) n++;
+    t.name = `take ${n}`;
+    take.all[t.name] = t;
+    saveTakes();
+    selectTake(t.name);
+    status(`Recorded "${t.name}": ${t.beats} beats. W plays it back.`);
+  } else {
+    if (take.playing) stopTake();
+    // The take starts on the beat line just before now, so it lines up with the grid.
+    const phase = (((now - clock.origin) / beatMs()) % 1 + 1) % 1;
+    takeRec.start(takeState(), phase);
+    take.recAt = now;
+    status('Recording a take: play. Q stops (it ends on a whole beat).');
+  }
+  renderTake();
+}
+
+function toggleTakePlay() {
+  if (takePlaying()) return stopTake();
+  if (takeRec.take) toggleTakeRecord();
+  if (!take.prep) return status('No take yet: Q records one.');
+  if (laneOn('route')) S.playing = false; // the take moves the photos now
+  take.pendingAt = beatAfter(performance.now()); // start on the next beat
+  take.lastFrame = -1;
+  status(`Playing "${take.current}" from the next beat.${take.loop ? ' Loop on.' : ''} W stops.`);
+  renderTake();
+}
+
+function stopTake() {
+  if (take.od) stopOverdub();
+  take.playing = false;
+  take.pendingAt = 0;
+  status('Take stopped: the controls are yours again.');
+  renderTake();
+}
+
+function selectTake(name) {
+  if (take.od) stopOverdub();
+  take.current = name;
+  take.prep = name && take.all[name] ? prepare(take.all[name]) : null;
+  take.beat = 0;
+  take.lastFrame = -1;
+  renderTake();
+}
+
+// Every frame: record, or play.
+let recPending = 0;
+function takeTick(ms, now) {
+  const beats = ms / beatMs();
+  if (takeRec.take) {
+    recPending += beats;
+    // Photo and place changes are taken at once (snapped to the step grid when
+    // locked); everything else about 30 times a second.
+    const where = `${S.source}:${S.runA?.id}:${S.index}:${sv?.ready ? sv.engine.pano.getPano() : ''}`;
+    if (where !== take.recWhere || now - take.recAt >= 33) {
+      take.recWhere = where;
+      takeRec.advance(recPending, takeState(), S.tempo ? 1 / S.stepsPerBeat : 0);
+      recPending = 0;
+      take.recAt = now;
+    }
+  }
+  if (take.pendingAt && now >= take.pendingAt) {
+    // Count from the beat itself, not from this frame (which comes a little after it).
+    const since = ((now - take.pendingAt) / beatMs()) * take.rate;
+    const [lo, hi] = take.loop ? takeSpan() : [0, take.prep.take.beats];
+    take.pendingAt = 0;
+    take.playing = true;
+    take.beat = take.reverse ? hi - 1e-6 - since : lo + since;
+    if (!OUTPUT) renderLaunchers();
+  } else if (take.playing && take.prep) {
+    take.beat += beats * take.rate * (take.reverse ? -1 : 1);
+  }
+  if (take.playing && take.prep) {
+    const len = take.prep.take.beats;
+    const [lo, hi] = takeSpan();
+    if (take.loop && (take.beat >= hi || take.beat < lo)) {
+      const span = hi - lo;
+      take.beat = lo + (((take.beat - lo) % span) + span) % span;
+    } else if (take.beat >= len || take.beat < 0) {
+      stopTake();
+      return;
+    }
+    if (take.od) overdubTick(now); // before the take moves things, so your change is seen first
+    const i = frameAt(take.prep, take.beat);
+    if (i !== take.lastFrame) {
+      take.lastFrame = i;
+      applyTakeState(take.prep.states[i]);
+      if (take.od) overdubApplied();
+    }
+  }
+}
+
+// ---- overdub ----
+// Shift+Q while a take plays (or to start one): the take keeps playing, and a
+// lane becomes yours the moment you change something in it (the live value
+// differs from what the take last put there). From then on, until you stop,
+// the take leaves that lane alone and what you play is recorded into it at the
+// take's playhead, round the loop. Stopping lays it over the take (overdub()
+// in recorder.js); ⌘Z swaps the take back to how it was (again: redo).
+
+function toggleOverdub() {
+  if (take.od) return stopOverdub();
+  if (!take.prep) return status('No take yet: Q records one.');
+  if (takeRec.take) return status('Finish the recording first (Q), then overdub it.');
+  if (take.reverse) return status("Overdub plays forward only: turn reverse off first.");
+  take.od = { open: new Map(), segs: [], ref: takeState(), last: {}, prev: null, hold: false, at: 0 };
+  if (!takePlaying()) toggleTakePlay();
+  status(`Overdubbing "${take.current}": play over it. Whatever you change becomes yours (red); the rest keeps playing. Shift+Q stops.`);
+  renderTake();
+}
+
+const OD_TOLERANCE = { 'sv.heading': 0.5, 'sv.pitch': 0.5 }; // Google eases its view a little
+function odDiffers(k, a, b) {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) > (OD_TOLERANCE[k] || 1e-6);
+  return a !== b;
+}
+
+function overdubTick(now) {
+  const o = take.od;
+  const live = takeState();
+  // A place or panorama the take is still loading isn't you: wait for it, then look again.
+  let routeQuiet = false;
+  if (runBusy || svBusy) { o.hold = true; routeQuiet = true; } else if (o.hold) { o.hold = false; routeQuiet = true; take.lastFrame = -1; }
+  // Round the loop: each pass is its own stretch, so a later pass replaces an earlier one.
+  if (o.prev !== null && take.beat < o.prev - 1e-9) { const [lo, hi] = takeSpan(); cutOverdub(hi, lo, live); }
+  o.prev = take.beat;
+  for (const k of new Set([...Object.keys(live), ...Object.keys(o.ref)])) {
+    const lane = laneOf(k);
+    if (lane === 'other' || o.open.has(lane) || k === 'runB' || (lane === 'route' && routeQuiet)) continue;
+    if (odDiffers(k, live[k], o.ref[k])) punchIn(lane, live);
+  }
+  // Lanes the take isn't playing (muted, or not soloed) follow you until you change them.
+  for (const k of Object.keys(live)) if (!laneOn(laneOf(k))) o.ref[k] = live[k];
+  // Record what you play in your lanes (photo changes at once, the rest ~30 times a second).
+  const due = now - o.at >= 33;
+  if (due) o.at = now;
+  for (const seg of o.open.values()) {
+    seg.b = take.beat;
+    for (const [k, v] of Object.entries(live)) {
+      if (laneOf(k) !== seg.lane || v === o.last[k] || (!due && seg.lane !== 'route')) continue;
+      seg.events.push({ b: odBeat(seg.lane), k, v });
+      o.last[k] = v;
+    }
+  }
+}
+
+// After the take has put a frame in place: that's what "unchanged" means now.
+function overdubApplied() {
+  const live = takeState();
+  for (const k of Object.keys(live)) if (laneOn(laneOf(k))) take.od.ref[k] = live[k];
+}
+
+// The take's playhead; photo steps snap to the step grid (as in a recording).
+function odBeat(lane) {
+  let b = take.beat;
+  if (lane === 'route' && S.tempo) {
+    const step = take.rate / S.stepsPerBeat;
+    const snapped = Math.round(b / step) * step;
+    if (Math.abs(snapped - b) < 0.15 * take.rate) b = snapped;
+  }
+  return b;
+}
+
+function punchIn(lane, live) {
+  const o = take.od;
+  const seg = { lane, a: take.beat, b: take.beat, events: [] };
+  for (const [k, v] of Object.entries(live)) if (laneOf(k) === lane) { seg.events.push({ b: take.beat, k, v }); o.last[k] = v; }
+  o.open.set(lane, seg);
+  status(`Overdub: "${laneName(lane)}" is yours now (red). Shift+Q keeps it.`);
+  renderTake();
+}
+
+// The playhead jumped (round the loop, or a click on a lane): close each open
+// stretch where it was and start a new one where it is now.
+function cutOverdub(end, start, live = takeState()) {
+  const o = take.od;
+  for (const [lane, seg] of o.open) {
+    seg.b = end;
+    o.segs.push(seg);
+    const next = { lane, a: start, b: start, events: [] };
+    for (const [k, v] of Object.entries(live)) if (laneOf(k) === lane) { next.events.push({ b: start, k, v }); o.last[k] = v; }
+    o.open.set(lane, next);
+  }
+}
+
+function stopOverdub() {
+  const o = take.od;
+  if (!o) return;
+  take.od = null;
+  const t = take.prep?.take;
+  if (!t) return renderTake();
+  if (take.playing) overdubTickFinal(o);
+  const end = Math.max(0, Math.min(t.beats, take.beat));
+  for (const seg of o.open.values()) { seg.b = take.playing ? end : seg.b; o.segs.push(seg); }
+  const segs = o.segs.filter((sg) => sg.b > sg.a);
+  if (!segs.length) { status('Overdub stopped: nothing was changed, the take is as it was.'); return renderTake(); }
+  const name = take.current;
+  const merged = overdub(t, segs);
+  take.undo = { name, other: t, undone: false };
+  take.all[name] = merged;
+  saveTakes();
+  take.prep = prepare(merged);
+  take.lastFrame = -1;
+  const lanes = [...new Set(segs.map((sg) => laneName(sg.lane)))];
+  status(`Overdub kept in "${name}": ${lanes.join(', ')} replaced. ⌘Z undoes it.`);
+  renderTake();
+}
+// The last moment of an overdub counts too (a knob turned just before stopping).
+function overdubTickFinal(o) { take.od = o; overdubTick(performance.now() + 1000); take.od = null; }
+
+// ⌘Z: the take as it was before the last overdub; again: the overdub back.
+function undoOverdub() {
+  if (take.od) return status('Stop the overdub first (Shift+Q).');
+  const u = take.undo;
+  if (!u || !take.all[u.name]) return status('No overdub to undo.');
+  const now = take.all[u.name];
+  take.all[u.name] = u.other;
+  u.other = now;
+  u.undone = !u.undone;
+  saveTakes();
+  if (take.current === u.name) { take.prep = prepare(take.all[u.name]); take.lastFrame = -1; renderTake(); } else selectTake(u.name);
+  status(u.undone ? `Overdub undone: "${u.name}" is as it was. ⌘Z again brings the overdub back.` : `Overdub back in "${u.name}".`);
+}
+
+// ---- the lanes ----
+
+const LANE_ORDER = ['route', 'camera', 'blend', 'live', 'kick'];
+function lanesOf(prep) {
+  const has = new Set([...prep.lanes.keys(), ...(take.od ? take.od.open.keys() : [])]);
+  const fx = [...has].filter((l) => l.startsWith('fx.')).sort();
+  return [...LANE_ORDER.filter((l) => l === 'route' || has.has(l)), ...fx];
+}
+const laneName = (l) => LANE_LABEL[l] || (l.startsWith('fx.') ? l.slice(3).replace('_', ' ') : l);
+const laneTitle = (l) => LANE_TITLE[l] || (l.startsWith('fx.') ? `the ${l.slice(3).replace('_', ' ')} effect` : l);
+
+let renderTake = function renderTakeBase() {
+  $('#take-rec').classList.toggle('on', !!takeRec.take);
+  $('#take-rec').innerHTML = takeRec.take ? 'stop rec <kbd>Q</kbd>' : 'rec take <kbd>Q</kbd>';
+  $('#take-od').classList.toggle('on', !!take.od);
+  $('#take-od').innerHTML = take.od ? 'stop overdub <kbd>⇧Q</kbd>' : 'overdub <kbd>⇧Q</kbd>';
+  $('#take-undo').disabled = !take.undo || !take.all[take.undo.name];
+  $('#take-undo').innerHTML = `${take.undo?.undone ? 'redo' : 'undo'} overdub <kbd>⌘Z</kbd>`;
+  $('#take-play').classList.toggle('on', takePlaying());
+  $('#take-play').innerHTML = takePlaying() ? '■ stop <kbd>W</kbd>' : '▶ play <kbd>W</kbd>';
+  setSw('#take-loop', take.loop);
+  setSw('#take-rev', take.reverse);
+  setSeg('#take-rate', 'rate', take.rate);
+  if (document.activeElement !== $('#take-name')) $('#take-name').value = take.current || '';
+  const p = take.prep;
+  $('#take-menu-btn').textContent = `${take.current || 'no take'} ▾`;
+  $('#take-menu-title').textContent = take.current || 'no take yet';
+  $('#take-empty').hidden = !!p || !!takeRec.take;
+  for (const id of ['#take-name', '#take-trim-in', '#take-trim-out', '#take-clear-loop', '#take-to-pad', '#take-export', '#take-delete']) $(id).disabled = !p;
+  for (const id of ['#take-od', '#take-play', '#take-loop', '#take-rev', '#take-rate']) $(id).classList.toggle('na', !p);
+  $('#take-info').textContent = p ? `${p.take.beats} beats · recorded at ${p.take.bpm} BPM, now ${S.bpm}: ${(S.bpm / p.take.bpm).toFixed(2)}× as fast · ${p.take.frames.length} changes.` : 'Q records a take; or import one from a file.';
+  // Clearing a lane is in this menu, away from mute and solo.
+  $('#take-clear-lanes').replaceChildren(...(p ? [Object.assign(document.createElement('span'), { className: 'dim', textContent: 'clear a lane:' }), ...lanesOf(p).map((lane) => {
+    const b = Object.assign(document.createElement('button'), { textContent: laneName(lane), title: `remove the ${laneTitle(lane)} changes: the value at the start holds` });
+    b.dataset.lane = lane;
+    b.addEventListener('click', () => {
+      if (!confirm(`Clear "${laneName(lane)}" in this take? Its value at the start will hold.`)) return;
+      if (take.od) stopOverdub();
+      clearLane(take.prep.take, lane);
+      saveTakes();
+      selectTake(take.current);
+    });
+    return b;
+  })] : []));
+  setSw('#loop', S.loop);
+  $('#loop-in').classList.toggle('on', S.loopIn !== null);
+  $('#loop-out').classList.toggle('on', S.loopOut !== null);
+  markLoopButtons();
+  const ruler = document.createElement('div');
+  ruler.className = 'ruler';
+  ruler.innerHTML = '<span></span><span></span><canvas class="ruler-c" title="beats"></canvas>';
+  $('#lanes').replaceChildren(...(p ? [ruler] : []), ...(p ? lanesOf(p).map((lane) => {
+    const row = document.createElement('div');
+    row.className = `lane${take.od?.open.has(lane) ? ' od' : laneOn(lane) ? '' : ' muted'}`;
+    row.innerHTML = `<span class="lname" title="${laneTitle(lane)}">${laneName(lane)}</span><span class="lbtns"><button class="m" title="mute: leave this to you">m</button><button class="s" title="solo: play only this">s</button></span><canvas></canvas>`;
+    row.querySelector('.m').classList.toggle('on', take.mute.has(lane));
+    row.querySelector('.s').classList.toggle('on', take.solo.has(lane));
+    row.querySelector('.m').addEventListener('click', () => { if (!take.mute.delete(lane)) take.mute.add(lane); take.lastFrame = -1; renderTake(); });
+    row.querySelector('.s').addEventListener('click', () => { if (!take.solo.delete(lane)) take.solo.add(lane); take.lastFrame = -1; renderTake(); });
+    const c = row.querySelector('canvas');
+    c.dataset.lane = lane;
+    c.addEventListener('click', (e) => {
+      const r = c.getBoundingClientRect();
+      const from = take.beat;
+      take.beat = ((e.clientX - r.left) / r.width) * p.take.beats;
+      if (take.od) { cutOverdub(from, take.beat); take.od.prev = take.beat; }
+      take.lastFrame = -1;
+      const i = frameAt(p, take.beat);
+      take.lastFrame = i;
+      applyTakeState(p.states[i]);
+      drawLanes();
+    });
+    return row;
+  }) : []));
+  drawLanes();
+}
+
+// Above the lanes: beat numbers, the take's loop and the playhead.
+function drawRuler(p) {
+  const c = $('#lanes .ruler-c');
+  if (!c || !c.clientWidth) return;
+  const dpr = devicePixelRatio;
+  const w = (c.width = Math.round(c.clientWidth * dpr));
+  const h = (c.height = Math.round(c.clientHeight * dpr));
+  const g = c.getContext('2d');
+  const len = p.take.beats;
+  const x = (b) => (b / len) * w;
+  g.clearRect(0, 0, w, h);
+  const t = p.take;
+  if (t.loopIn != null && t.loopOut != null) { g.fillStyle = 'rgba(232,168,76,.35)'; g.fillRect(x(t.loopIn), h - 3 * dpr, x(t.loopOut) - x(t.loopIn), 3 * dpr); }
+  g.font = `${9 * dpr}px "SF Mono", ui-monospace, Menlo, monospace`;
+  g.textBaseline = 'top';
+  const every = Math.max(1, Math.ceil(len / Math.max(1, w / (22 * dpr)))); // numbers far enough apart to read
+  for (let b = 0; b < len; b++) {
+    g.fillStyle = b % 4 ? '#5a5650' : '#b8b2a4';
+    g.fillRect(Math.round(x(b)), h - 5 * dpr, dpr, 5 * dpr);
+    if (b % every === 0) { g.fillStyle = '#b8b2a4'; g.fillText(String(b + 1), x(b) + 3 * dpr, 0); }
+  }
+  if (!takeRec.take) { g.fillStyle = '#ff5a45'; g.fillRect(x(take.beat) - dpr, 0, 2 * dpr, h); }
+}
+
+// Each lane: beat lines, then its changes (a line for numbers, marks for the rest), and the playhead.
+function drawLanes() {
+  const p = take.prep;
+  if (!p) return;
+  const len = p.take.beats;
+  const colours = ['#e8a84c', '#4ade80', '#67e8f9', '#f472b6', '#c084fc', '#dcd7c9'];
+  drawRuler(p);
+  for (const c of document.querySelectorAll('#lanes .lane canvas')) {
+    if (!c.clientWidth) continue;
+    const dpr = devicePixelRatio;
+    const w = (c.width = Math.round(c.clientWidth * dpr));
+    const h = (c.height = Math.round(c.clientHeight * dpr));
+    const g = c.getContext('2d');
+    const x = (b) => (b / len) * w;
+    g.fillStyle = '#0a0a0a';
+    g.fillRect(0, 0, w, h);
+    for (let b = 0; b <= len; b++) { g.fillStyle = b % 4 ? '#1d1d1d' : '#343434'; g.fillRect(Math.round(x(b)), 0, dpr, h); }
+    const lane = c.dataset.lane;
+    const on = laneOn(lane);
+    // The lane's busiest key, through the take.
+    const counts = new Map();
+    for (const f of p.take.frames.slice(1)) for (const k of Object.keys(f.d)) if (laneOf(k) === lane) counts.set(k, (counts.get(k) || 0) + 1);
+    const key = lane === 'route' ? (p.states[0].source === 'sv' ? 'sv.pano' : 'index') : [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    // What this overdub has covered so far in this lane.
+    const odSegs = take.od ? [...take.od.segs, ...take.od.open.values()].filter((sg) => sg.lane === lane) : [];
+    const odX = odSegs.map((sg) => [x(sg.a), Math.max(2 * dpr, x(sg.b) - x(sg.a))]);
+    const drawCurve = (ink) => {
+      if (key) {
+        const pts = p.states.map((st, i) => [p.times[i], st[key]]);
+        const nums = pts.map(([, v]) => v).filter((v) => typeof v === 'number');
+        g.globalAlpha = ink || on ? 1 : 0.35;
+        if (nums.length === pts.length && nums.length > 1) {
+          const lo = Math.min(...nums);
+          const hi = Math.max(...nums);
+          g.strokeStyle = ink || (lane === 'route' ? '#4ade80' : '#e8a84c');
+          g.lineWidth = (ink ? 2 : 1.5) * dpr;
+          g.beginPath();
+          pts.forEach(([b, v], i) => {
+            const y = h - 3 * dpr - ((v - lo) / (hi - lo || 1)) * (h - 6 * dpr);
+            if (i) g.lineTo(x(b), y); else g.moveTo(x(b), y);
+            if (i === pts.length - 1) g.lineTo(w, y);
+          });
+          g.stroke();
+        } else if (!ink) {
+          // Categories (a run, a panorama, a look on/off): a colour per value.
+          const seen = new Map();
+          pts.forEach(([b, v], i) => {
+            if (!seen.has(String(v))) seen.set(String(v), colours[seen.size % colours.length]);
+            g.fillStyle = seen.get(String(v));
+            const end = i + 1 < pts.length ? pts[i + 1][0] : len;
+            g.fillRect(x(b), 4 * dpr, Math.max(dpr, x(end) - x(b)), h - 8 * dpr);
+            g.fillStyle = '#050505';
+            g.fillRect(x(b), 4 * dpr, dpr, h - 8 * dpr);
+          });
+        }
+        g.globalAlpha = 1;
+      }
+    };
+    drawCurve();
+    const tk = p.take;
+    if (tk.loopIn != null && tk.loopOut != null) {
+      g.fillStyle = take.loop ? 'rgba(232,168,76,.18)' : 'rgba(232,168,76,.07)';
+      g.fillRect(x(tk.loopIn), 0, x(tk.loopOut) - x(tk.loopIn), h);
+      g.fillStyle = '#e8a84c';
+      g.fillRect(x(tk.loopIn) - dpr, 0, 2 * dpr, h);
+      g.fillRect(x(tk.loopOut) - dpr, 0, 2 * dpr, h);
+    }
+    if (odX.length) {
+      // The overdubbed part stands out: the line in white on red, a red frame
+      // with a bold edge where it punched in, a white tick per recorded change.
+      g.save();
+      g.beginPath();
+      for (const [x0, wd] of odX) g.rect(x0, 0, wd, h);
+      g.clip();
+      g.fillStyle = '#c23a2b'; // solid, drawn last: the loop shading can't wash it out
+      g.fillRect(0, 0, w, h);
+      g.globalAlpha = 1;
+      drawCurve('#ffffff');
+      g.restore();
+      g.fillStyle = '#ff5a45';
+      for (const [x0, wd] of odX) { g.fillRect(x0, 0, wd, 2 * dpr); g.fillRect(x0, h - 2 * dpr, wd, 2 * dpr); g.fillRect(x0, 0, 2 * dpr, h); }
+      g.fillStyle = '#ffffff';
+      for (const sg of odSegs) for (const ev of sg.events) g.fillRect(x(ev.b), h - 6 * dpr, dpr, 4 * dpr);
+    }
+    const at = takeRec.take ? null : take.beat;
+    if (at !== null) { g.fillStyle = take.od ? '#ffffff' : '#ff5a45'; g.fillRect(x(at) - dpr, 0, 2 * dpr, h); } // white over the red while overdubbing
+  }
+}
+
+if (!OUTPUT) {
+  $('#take-rec').addEventListener('click', toggleTakeRecord);
+  $('#take-play').addEventListener('click', toggleTakePlay);
+  $('#take-od').addEventListener('click', toggleOverdub);
+  $('#take-undo').addEventListener('click', undoOverdub);
+  onSwitch('#take-loop', () => { take.loop = !take.loop; renderTake(); });
+  onSwitch('#take-rev', () => { if (take.od && !take.reverse) return status('Overdub plays forward only.'); take.reverse = !take.reverse; renderTake(); });
+  for (const b of $('#take-rate').querySelectorAll('[data-rate]')) b.addEventListener('click', () => { take.rate = +b.dataset.rate; renderTake(); });
+  $('#take-name').addEventListener('change', (e) => {
+    const to = e.target.value.trim();
+    const from = take.current;
+    e.target.blur();
+    if (!from || !to || to === from || to in take.all) return renderTake();
+    if (take.od) stopOverdub();
+    take.all[to] = { ...take.all[from], name: to };
+    if (take.undo?.name === from) take.undo.name = to;
+    delete take.all[from];
+    saveTakes();
+    for (const sl of slots) if (sl.take === from) { sl.take = to; sl.name = to; }
+    saveSlots();
+    for (const b of profiles.profile.bindings) if (b.to === `take:${from}`) b.to = `take:${to}`;
+    profiles.push();
+    selectTake(to);
+  });
+  $('#take-name').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); });
+  $('#take-trim-in').addEventListener('click', () => {
+    if (!take.prep) return;
+    if (take.od) stopOverdub();
+    trim(take.prep.take, take.beat, take.prep.take.beats);
+    saveTakes(); selectTake(take.current);
+    status('Trimmed the start to where the playhead was.');
+  });
+  $('#take-trim-out').addEventListener('click', () => {
+    if (take.od) stopOverdub();
+    if (!take.prep || take.beat < 1) return status('Move the playhead (click a lane) past the first beat first.');
+    trim(take.prep.take, 0, Math.ceil(take.beat));
+    saveTakes(); selectTake(take.current);
+    status('Trimmed the end to the beat after the playhead.');
+  });
+  $('#take-delete').addEventListener('click', () => {
+    if (!take.current || !confirm(`Delete "${take.current}"?`)) return;
+    if (takePlaying()) stopTake();
+    delete take.all[take.current];
+    saveTakes();
+    selectTake(Object.keys(take.all)[0] || null);
+  });
+  $('#take-export').addEventListener('click', () => {
+    if (!take.prep) return;
+    const blob = new Blob([JSON.stringify(take.prep.take)], { type: 'application/json' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${take.current}.midimap-take.json` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  });
+  $('#take-import').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const t = JSON.parse(await file.text());
+      if (!Array.isArray(t.frames) || !t.beats) throw new Error('not a take');
+      let n = t.name || file.name.replace(/\..*$/, '');
+      while (n in take.all) n = `${n} (imported)`;
+      take.all[n] = { ...t, name: n };
+      saveTakes();
+      selectTake(n);
+    } catch (err) {
+      status(`Could not import that file: ${err.message}`, true);
+    }
+  });
+  setInterval(() => {
+    $('#take-pos').innerHTML = takeRec.take ? `recording · beat <b>${Math.floor(takeRec.beat) + 1}</b>` : take.prep ? `beat <b>${Math.min(take.prep.take.beats, Math.floor(take.beat) + 1)}</b> / ${take.prep.take.beats}` : '';
+  }, 100);
+  setInterval(() => { if (take.playing || takeRec.take) drawLanes(); if (takeRec.take) { const b = Math.floor(takeRec.beat); $('#hud-rec').textContent = `● take · beat ${b + 1}`; } else if (take.od) $('#hud-rec').textContent = `● overdub · beat ${Math.floor(take.beat) + 1}`; else if (!$('#hud-rec').textContent.includes('REC')) $('#hud-rec').textContent = ''; }, 100);
+  controls.set('take.record', { id: 'take.record', label: 'record a take', kind: 'trigger', run: toggleTakeRecord });
+  controls.set('take.play', { id: 'take.play', label: 'play / stop the take', kind: 'trigger', run: toggleTakePlay });
+  controls.set('take.loop', { id: 'take.loop', label: 'take loop', kind: 'toggle', get: () => take.loop, flip: () => { take.loop = !take.loop; renderTake(); } });
+  controls.set('take.overdub', { id: 'take.overdub', label: 'overdub the take (start / stop)', kind: 'trigger', run: toggleOverdub });
+  controls.set('take.undo', { id: 'take.undo', label: 'undo / redo the last overdub', kind: 'trigger', run: undoOverdub });
+  $('#take-od').dataset.learn = 'take.overdub';
+  $('#take-undo').dataset.learn = 'take.undo';
+  $('#take-rec').dataset.learn = 'take.record';
+  $('#take-play').dataset.learn = 'take.play';
+  $('#take-loop').dataset.learn = 'take.loop';
+  selectTake(Object.keys(take.all).at(-1) || null);
+  Object.assign(window.blend, { take, takeRec, takeState });
+}
+if (!OUTPUT) window.blend.onScreen = () => shown.a; // which photo is actually showing (tests)
+
+// ---- takes on pads and MIDI; a take's own loop (in / out in beats) ---------------------------
+
+// I / O and the loop switch act on the take while one is playing, or while the
+// sequence tab is open with a take selected; otherwise on the run, as before.
+function takeContext() {
+  return takesReady && !!take.prep && takePlaying();
+}
+
+// While a take plays, the transport's in / out / loop act on it: they turn green
+// and show the take's loop instead of the run's.
+var takesReady = false; // var: sync() runs before the takes are set up
+function markLoopButtons() {
+  const tk = takeContext();
+  for (const sel of ['#loop-in', '#loop-out', '#loop']) $(sel).classList.toggle('take', tk);
+  if (!tk) return;
+  const t = take.prep.take;
+  setSw('#loop', take.loop);
+  $('#loop-in').classList.toggle('on', t.loopIn != null);
+  $('#loop-out').classList.toggle('on', t.loopOut != null);
+}
+
+// The stretch a take loops: its own in/out if set, else all of it.
+function takeSpan() {
+  const t = take.prep.take;
+  return t.loopIn != null && t.loopOut != null && t.loopOut > t.loopIn ? [t.loopIn, t.loopOut] : [0, t.beats];
+}
+
+function setTakeLoopPoint(which) {
+  const t = take.prep.take;
+  const b = Math.max(0, Math.min(t.beats, Math.round(take.beat))); // on a whole beat, so it loops in time
+  if (which === 'in') t.loopIn = b; else t.loopOut = b;
+  if (t.loopIn != null && t.loopOut != null && t.loopIn > t.loopOut) [t.loopIn, t.loopOut] = [t.loopOut, t.loopIn];
+  if (t.loopIn != null && t.loopOut != null && t.loopOut > t.loopIn) {
+    take.loop = true;
+    status(`Take loop: beats ${t.loopIn + 1} → ${t.loopOut} (${t.loopOut - t.loopIn} beats). "clear loop" loops the whole take again.`);
+  } else status(`Take loop ${which} at beat ${b + 1}; now set the other end (${which === 'in' ? 'O' : 'I'}).`);
+  saveTakes();
+  renderTake();
+}
+
+function clearTakeLoop() {
+  if (!take.prep) return;
+  delete take.prep.take.loopIn;
+  delete take.prep.take.loopOut;
+  saveTakes();
+  renderTake();
+  status('The take loops whole again.');
+}
+
+// A pad, a key or any learned MIDI press launches a take on the next beat; the same again stops it.
+function launchTake(name) {
+  if (!take.all[name]) return status(`There's no take called "${name}" any more.`, true);
+  if (take.current === name && takePlaying()) return stopTake();
+  take.playing = false;
+  take.pendingAt = 0;
+  selectTake(name);
+  toggleTakePlay();
+}
+
+// One launch button per take: click to launch, or (in learn mode) to put it on a MIDI press.
+function renderLaunchers() {
+  const box = $('#take-launchers');
+  const names = Object.keys(take.all);
+  for (const id of [...controls.keys()]) if (id.startsWith('take:') && !names.includes(id.slice(5))) controls.delete(id);
+  box.replaceChildren(...names.map((n) => {
+    controls.set(`take:${n}`, { id: `take:${n}`, label: `launch "${n}"`, kind: 'trigger', run: () => launchTake(n) });
+    const b = document.createElement('button');
+    const cur = take.current === n;
+    b.className = `launch chip${cur ? ' cur' : ''}${cur && take.playing ? ' playing' : ''}${cur && take.pendingAt > 0 ? ' next' : ''}`;
+    b.dataset.learn = `take:${n}`;
+    b.textContent = n;
+    b.title = 'stopped: choose this take · playing: switch to it on the next beat (the playing one: stop) · in learn mode (M): click, then press a pad or key to launch it';
+    // Stopped: choose it (W plays). Playing: launch it on the next beat, as a pad does.
+    b.addEventListener('click', () => (takePlaying() || takeRec.take ? launchTake(n) : selectTake(n)));
+    return b;
+  }));
+  if (names.length) box.prepend(Object.assign(document.createElement('span'), { className: 'dim', textContent: 'takes' }));
+  $('#take-pad').replaceChildren(...slots.map((sl, i) => Object.assign(document.createElement('option'), { value: String(i + 1), textContent: `pad ${i + 1} · ${sl.name}` })));
+}
+
+if (!OUTPUT) {
+  const base = renderTake;
+  renderTake = function renderTakeAndLaunchers() {
+    base();
+    renderLaunchers();
+    const t = take.prep?.take;
+    $('#take-loop-info').textContent = t?.loopIn != null && t?.loopOut != null ? `loop ${t.loopIn + 1} → ${t.loopOut}` : 'loops whole';
+    setTimeout(() => renderLearn(), 0);
+  };
+  $('#take-to-pad').addEventListener('click', () => {
+    if (!take.current) return status('Record or choose a take first.');
+    const n = +$('#take-pad').value;
+    slots[n - 1] = { take: take.current, name: take.current, lat: slots[n - 1]?.lat, lng: slots[n - 1]?.lng };
+    saveSlots();
+    status(`"${take.current}" is on pad ${n}: press ${n} (or the pad) to launch it on the next beat, again to stop.`);
+    renderTake();
+  });
+  $('#take-clear-loop').addEventListener('click', clearTakeLoop);
+  // take ▾ opens upwards over the picture, from the take bar.
+  const menu = $('#take-menu');
+  $('#take-menu-btn').addEventListener('click', () => {
+    menu.hidden = !menu.hidden;
+    $('#take-menu-btn').classList.toggle('on', !menu.hidden);
+    if (!menu.hidden) menu.style.bottom = `${$('.main').clientHeight - $('#timeline').offsetTop + 4}px`;
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!menu.hidden && !e.target.closest('#take-menu, #take-menu-btn')) { menu.hidden = true; $('#take-menu-btn').classList.remove('on'); }
+  });
+  takesReady = true;
+  renderTake();
+}
+
+// ---- demo prep: the perform view (D), the controller map, warming up places (U) ----------------
 
 // D: a view for showing the work: the picture as large as the window allows, the
 // controller map (what each knob does, live) and the places; the rest folds away.
@@ -2748,7 +3477,7 @@ if (!OUTPUT) {
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, select, [contenteditable]')) return;
     if (e.code === 'KeyD') setPerform(!document.body.classList.contains('perform'));
-    else if (e.code === 'KeyW') warmUp();
+    else if (e.code === 'KeyU') warmUp();
   });
   try { if (localStorage.getItem(PERFORM_KEY)) setPerform(true); } catch { /* no */ }
 }
@@ -2844,7 +3573,7 @@ function ctlHit(to) {
   }
 }
 
-// W: keep the start of every place on this computer (warm.js): ~150 photos ahead
+// U: keep the start of every place on this computer (warm.js): ~150 photos ahead
 // and 20 behind. A place that is a search point is pinned to the run it finds,
 // so what plays tomorrow is what was warmed tonight. Street View places can't be kept.
 const WARM_KEY = 'midimap.editor.warm.v1'; // { 'sequence:image': { at, photos } }

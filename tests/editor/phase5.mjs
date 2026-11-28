@@ -80,7 +80,7 @@ check('Shift+I: loop off (switch shows it)', !(await S('loop')) && !(await ev(()
 await key('Shift+I');
 
 // Place details.
-await page.click('#below-tabs [data-below="place"]');
+await page.click('#insp-tabs [data-tab="info"]'); // run and place details live in the info tab since phase 8
 await page.waitForFunction(() => { const t = document.querySelector('#place-facts').textContent; return /photographer/.test(t) && !/asking/.test(t); }, null, { timeout: 30000 }).catch(() => {});
 const pf = await page.textContent('#place-facts');
 check('place: captured, photographer, licence, other dates', /captured/.test(pf) && /photographer/.test(pf) && /CC BY-SA/.test(pf) && !/asking/.test(pf), pf.slice(0, 160));
@@ -107,7 +107,7 @@ check('after a reload: the loop is back', (await S('loop')) && (await S('loopIn'
 check('loop in / out / on are MIDI-learnable', await ev(() => ['loop', 'loop.in', 'loop.out'].every((id) => window.blend.controls.has(id))));
 
 check('no page errors', errors.length === 0, errors.join(' | '));
-await page.click('#below-tabs [data-below="run"]'); await wait(400);
+await wait(400);
 await page.screenshot({ path: `${OUT}phase5.png` });
 console.log(results.every(Boolean) ? `\nall ${results.length} phase 5 checks passed` : '\nSOME CHECKS FAILED');
 await browser.close();

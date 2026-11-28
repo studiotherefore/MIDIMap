@@ -20,7 +20,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const ready = (n = 25) => page.waitForFunction((n) => /buffered (\d+)/.test(document.querySelector('#hud-buffer')?.textContent) && +RegExp.$1 >= n, n, { timeout: 90000 });
-await page.goto('http://localhost:8000/experiments/record/');
+await page.goto('http://localhost:8000/editor/');
 await ready();
 const ev = (f, a) => page.evaluate(f, a);
 const key = (k) => page.keyboard.press(k);

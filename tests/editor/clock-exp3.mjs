@@ -7,6 +7,8 @@ const { chromium } = require('playwright');
 
 const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+// Never the real online stores: projects, looks and MIDI profiles stay untouched.
+await ctx.route(/\/api\/(projects|presets|midi)/, (r) => r.fulfill({ json: { presets: {}, projects: {}, profiles: {}, updated: {} } }));
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));

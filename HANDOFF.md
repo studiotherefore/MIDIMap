@@ -19,6 +19,21 @@ app for its port (CLAUDE.md, "Demo prep"). A forgotten `python -m
 http.server 8765` for Passenger 3 had taken the app's port (stopped with
 the author's OK).
 
+**2026-11-27:** the recorder moved into the editor (phase 8; W plays takes,
+warm-up is U); experiment 5 (360° + flat, `experiments/mix/`) built with
+three quick modes for the author to compare; tests no longer touch the real
+online stores (CLAUDE.md, "Phase 8", "Experiment 5", lessons).
+The author tried it: **A (anchored) is the most interesting**. Fixed the
+stray lines in A (lens limit) and B holding one photo too long; added to A:
+fading photos in/out and "face the photos" (F, G). Mode C ("alone")
+removed at the author's request.
+
+**Also to try next for experiment 5's A (the author asked to keep these):**
+3. Choose which flat photos appear: newest, oldest, a particular year, or one
+   kind of camera (phone, dashcam, fisheye).
+4. Bring A into the editor as a layer, so it gets the effects, takes, MIDI,
+   video recording and the Mac app's output.
+
 ## State at handoff
 
 Everything is committed on `main`, pushed to GitHub, and deployed to

@@ -7,6 +7,8 @@ const { chromium } = require('playwright');
 const OUT = fileURLToPath(new URL('./output/', import.meta.url)); // git-ignored
 const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--mute-audio'] });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+// Never the real online MIDI profiles: they stay untouched.
+await ctx.route(/\/api\/midi/, (r) => r.fulfill({ json: { profiles: {}, updated: {} } }));
 const server = { projects: {}, presets: {}, up: true };
 await ctx.route(/\/api\/(projects|presets)/, (route) => {
   const req = route.request();

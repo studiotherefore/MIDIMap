@@ -9,6 +9,8 @@ const OUT = fileURLToPath(new URL('./output/', import.meta.url)); // git-ignored
 
 const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: !process.env.HEADED, args: ['--autoplay-policy=user-gesture-required', '--mute-audio'] });
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
+// Never the real online stores: projects, looks and MIDI profiles stay untouched.
+await ctx.route(/\/api\/(projects|presets|midi)/, (r) => r.fulfill({ json: { presets: {}, projects: {}, profiles: {}, updated: {} } }));
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));

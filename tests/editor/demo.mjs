@@ -50,7 +50,8 @@ check('D: perform view on', await ev(() => document.body.classList.contains('per
 const v = await box('#view');
 check('the picture is 16:9 and large', Math.abs(v.w / v.h - 16 / 9) < 0.01 && v.w > 1000, `${Math.round(v.w)}×${Math.round(v.h)}`);
 check('it all fits the window (no scrolling)', (await box('.status')).bottom <= 860 && (await ev(() => document.scrollingElement.scrollHeight)) <= 860);
-check('map, inspector and run facts are out of the way', await ev(() => ['.insp', '.below'].every((s) => !document.querySelector(s).getBoundingClientRect().width) && document.querySelector('.lib').getBoundingClientRect().right <= 0));
+check('map and inspector are out of the way', await ev(() => !document.querySelector('.insp').getBoundingClientRect().width && document.querySelector('.lib').getBoundingClientRect().right <= 0));
+check('the takes stay (take bar), their lanes fold away', (await box('#take-play')).h > 0 && (await ev(() => !document.querySelector('#lanes').getBoundingClientRect().height)));
 check('the map still works off-screen (needed for search-point places)', (await box('#map')).w > 300);
 check('places and transport stay', (await box('#slots')).h > 30 && (await box('.transport')).h > 20);
 const rows = await ev(() => [...document.querySelectorAll('#ctl-map .crow')].map((r) => `${r.querySelector('.hw').textContent}=${r.querySelector('.what').textContent}`));
@@ -66,11 +67,11 @@ await page.waitForFunction(() => window.blend?.S?.runA, null, { timeout: 90000 }
 check('the perform view is remembered after a reload', await ev(() => document.body.classList.contains('perform')));
 await page.click('#view', { position: { x: 300, y: 200 } });
 
-// 2. Warm-up.
+// 2. Warm-up (U; W plays takes since phase 8).
 const t0 = Date.now();
-await key('w');
+await key('u');
 await wait(500);
-check('W: warming up (button lit, progress on the pads)', await ev(() => document.querySelector('#warm').classList.contains('on')));
+check('U: warming up (button lit, progress on the pads)', await ev(() => document.querySelector('#warm').classList.contains('on')));
 await page.waitForFunction(() => !document.querySelector('#warm').classList.contains('on'), null, { timeout: 900000 });
 const secs = Math.round((Date.now() - t0) / 1000);
 const stat = await page.textContent('#status');
@@ -105,7 +106,7 @@ check('offline: no photo or run came from Mapillary', blocked === 0 || (await ev
 await page.screenshot({ path: `${OUT}demo-offline.png` });
 await key('d');
 check('D again: the whole editor', await ev(() => !document.body.classList.contains('perform') && document.querySelector('.insp').getBoundingClientRect().width > 0));
-check('keys listed in the keys table', await ev(() => document.querySelector('[data-tab-panel="keys"]').textContent.includes('perform view') && document.querySelector('[data-tab-panel="keys"]').textContent.includes('warm up')));
+check('keys listed in the keys table (D, U)', await ev(() => { const t = document.querySelector('[data-tab-panel="keys"]').innerHTML; return t.includes('<td>D</td>') && t.includes('<td>U</td>') && t.includes('warm up'); }));
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 const failed = results.filter((r) => !r).length;

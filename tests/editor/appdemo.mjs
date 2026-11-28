@@ -43,7 +43,7 @@ check('perform view', await ev(() => document.body.classList.contains('perform')
 
 // Warm up in the app's own storage.
 const t0 = Date.now();
-await page.keyboard.press('w');
+await page.keyboard.press('u'); // warm up (U since phase 8)
 await page.waitForTimeout(500);
 await page.waitForFunction(() => !document.querySelector('#warm').classList.contains('on'), null, { timeout: 1200000 });
 check('warm-up in the app', (await page.textContent('#status')).includes('All 8 places'), `${Math.round((Date.now() - t0) / 1000)} s · ${await page.textContent('#status')}`);

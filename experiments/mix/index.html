@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIDIMap · Experiment 5: 360° + flat</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+<div class="app">
+  <aside class="panel">
+    <h1>midimap<i>∴</i> · experiment 5 <a href="../../editor/">← editor</a></h1>
+    <p class="lead">360° and flat photos together. A flat photo knows where its camera pointed (direction, tilt, roll) and its lens, so it can sit inside the panorama where it was taken, or play over it.</p>
+
+    <h3>mode</h3>
+    <div class="seg" id="modes">
+      <button data-mode="0" title="A">anchored <kbd>A</kbd></button><button data-mode="1" title="B">layer b <kbd>B</kbd></button>
+    </div>
+    <p class="note" id="mode-note"></p>
+
+    <h3>places</h3>
+    <div class="places" id="places"></div>
+
+    <h3>mixing</h3>
+    <div class="row"><span>blend</span><span class="seg small" id="blend"></span></div>
+    <div class="row"><span>mix</span><input type="range" id="mix" min="0" max="1" step="0.01" value="0.7"><span id="mix-val">0.70</span></div>
+    <div class="row" id="count-row"><span>flat photos</span><span class="seg small" id="count"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></span></div>
+    <div class="row" id="reach-row"><span>within</span><span class="seg small" id="reach"><button data-m="15">15 m</button><button data-m="30">30 m</button><button data-m="60">60 m</button></span></div>
+    <div class="row" id="fade-row"><span>fade</span><span class="seg small" id="fade"><button data-s="0">off</button><button data-s="0.8">0.8 s</button><button data-s="2">2 s</button></span></div>
+    <div class="row" id="face-row"><span>photos</span><span><button id="face" title="F">face the photos <kbd>F</kbd></button> <button id="face-next" title="G">next <kbd>G</kbd></button></span></div>
+    <div class="row"><span>edges</span><span class="seg small" id="feather"><button data-f="0">hard</button><button data-f="0.08">soft</button><button data-f="0.25">softer</button></span></div>
+
+    <h3>here</h3>
+    <div id="map" title="green: 360° runs · amber: flat photos · red: the 360° camera"></div>
+    <div id="facts" class="facts"></div>
+
+    <h3>keys</h3>
+    <table class="keys">
+      <tr><td>A · B</td><td>anchored · nearest flat photo as layer b</td></tr>
+      <tr><td>1–8</td><td>places (the editor's demo set)</td></tr>
+      <tr><td>Space · ← →</td><td>play / pause · step a photo</td></tr>
+      <tr><td>drag · wheel · ↑ ↓</td><td>look around · zoom · sky / horizon</td></tr>
+      <tr><td>[ ] · − =</td><td>blend mode · mix</td></tr>
+      <tr><td>, .</td><td>fewer / more flat photos (a)</td></tr>
+      <tr><td>F · G</td><td>face the photos on / off · the next one (Shift+G back) (a)</td></tr>
+      <tr><td>E</td><td>edges: hard → soft → softer</td></tr>
+      <tr><td>H</td><td>picture only</td></tr>
+    </table>
+    <p class="note">Flat photos: Mapillary's own reconstruction (computed_rotation, camera type and parameters). Photos CC BY-SA, Mapillary contributors.</p>
+  </aside>
+  <main class="stage">
+    <canvas id="view"></canvas>
+    <div id="hud"></div>
+    <div id="status"></div>
+  </main>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
