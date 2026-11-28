@@ -72,7 +72,7 @@ await key('c');
 await wait(300);
 check('C: switches to external, waiting', (await q('#clock-status')).startsWith('Waiting for MIDI clock'), await q('#clock-status'));
 check('C: tempo lock turned on', await ev(() => window.blend.S.tempo));
-check('C: select shows external', (await page.inputValue('#clock-source')) === 'external');
+check('C: the clock buttons show midi in', (await page.getAttribute('#clock-source [data-clock="external"]', 'class'))?.includes('on'));
 
 // Start + 130 BPM from the drum machine.
 const t130 = await now();
@@ -173,9 +173,9 @@ check('C: back to internal', (await q('#clock-status')).startsWith('Internal clo
 await key('c');
 await page.reload();
 await page.waitForFunction(() => window.blend?.clock);
-check('external choice remembered after reload', (await page.inputValue('#clock-source')) === 'external');
-await page.selectOption('#clock-source', 'internal');
-check('select switches back to internal', (await ev(() => window.blend.clock.source)) === 'internal');
+check('external choice remembered after reload', (await page.getAttribute('#clock-source [data-clock="external"]', 'class'))?.includes('on'));
+await page.click('#clock-source [data-clock="internal"]');
+check('clicking internal switches back', (await ev(() => window.blend.clock.source)) === 'internal');
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 await page.screenshot({ path: fileURLToPath(new URL('./clock-panel.png', import.meta.url)) });

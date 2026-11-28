@@ -14,7 +14,7 @@
   <header class="topbar">
     <button id="site-btn" class="mark" title="MIDIMap: the editor, the Street View instrument, the experiments">midimap<i>∴</i></button>
     <div class="group" title="the whole setup">
-      <button id="project-btn" title="projects">project: <span id="project-name">untitled</span> ▾</button>
+      <button id="project-btn" title="projects"><span class="wide">project: </span><span id="project-name">untitled</span> ▾</button>
       <button id="project-save" title="save the project (⌘S)">save</button>
       <span id="project-state" class="saved">● saved</span>
     </div>
@@ -22,12 +22,9 @@
       <span id="beat-light" title="beat"></span>
       <button id="bpm-down" title="BPM down (−, Shift: by 5)">−</button><input type="number" id="bpm" min="20" max="300" step="1" value="120" aria-label="BPM"><button id="bpm-up" title="BPM up (=, Shift: by 5)">+</button><span class="label">bpm</span>
       <button id="tap" title="tap tempo (T)">tap</button>
-      <select id="spb" title="steps per beat (, .)" aria-label="Steps per beat"></select>
+      <span class="seg" id="spb" role="group" title="steps per beat (, .)" aria-label="Steps per beat"></span><span class="label">/beat</span>
       <span class="sw" id="tempo" role="switch" tabindex="0" title="lock photo changes to the tempo (B)"><i></i>lock</span>
-      <select id="clock-source" title="clock source (C)" aria-label="Clock">
-        <option value="internal">internal clock</option>
-        <option value="external">midi clock in</option>
-      </select>
+      <span class="seg" id="clock-source" role="group" title="clock: internal, or follow MIDI clock in (C)" aria-label="Clock"><button data-clock="internal">internal</button><button data-clock="external">midi</button></span>
     </div>
     <span class="spacer"></span>
     <div class="group">

@@ -209,7 +209,13 @@ stay frozen (experiment 3 started as a copy of 2).
 - Design rules from the author: Drift's look (near-black, `#e8a84c` amber,
   SF Mono, lowercase, square corners, outline buttons) but no faint text;
   on/off = switches (`.sw`), two/three-way choices = segmented buttons
-  (`.seg`), never sliders; looks below the effect controls; looks are a
+  (`.seg`), never sliders or the system's pop-up menus: lists (MIDI profile,
+  pads, displays) use `squareMenu(select)` from `editor/menu.js` (the select
+  stays, out of sight, as the value; a dark square list opens instead; Enter/↓
+  open, ↑↓ Enter, Esc; focus goes back to the editor), and the top bar's steps
+  per beat and clock are `.seg` (2026-11-28); looks below the effect controls;
+  the top bar must fit the app's 1440-wide window (below 1560 px it drops
+  "project:" and the key hints; `tests/editor/menus.mjs` measures it); looks are a
   global library (projects will keep only current values); live off fades to
   black (phase 2); place banks later.
 - Lessons: going to a place must not rebuild the pads (a rebuild swallowed the

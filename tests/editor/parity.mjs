@@ -89,7 +89,7 @@ check('= raises BPM', (await S('bpm')) === 121);
 await page.click('#bpm-down');
 check('− button lowers BPM', (await S('bpm')) === 120);
 await key('Period');
-check('. two steps per beat; menu follows', (await S('stepsPerBeat')) === 2 && (await page.inputValue('#spb')) === '2');
+check('. two steps per beat; buttons follow', (await S('stepsPerBeat')) === 2 && (await page.getAttribute('#spb [data-spb="2"]', 'class'))?.includes('on'));
 await key('Comma');
 for (let i = 0; i < 3; i++) { await key('t'); await wait(400); }
 check('T taps the tempo (~150)', Math.abs((await S('bpm')) - 150) <= 6, await S('bpm'));

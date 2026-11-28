@@ -27,6 +27,7 @@ node tests/editor/parity.mjs         # or one at a time
 | video.mjs | video recording (V) in the editor and experiment 4: size / frame rate / quality settings (kept, shared), and the file: ftyp-moov-mdat (not fragmented, so QuickTime edits it), H.264 High + AAC, exact size, pictures on the 1/fps grid (28) |
 | demo.mjs | demo prep: perform view (D) layout at 1512×860, controller map with MiniLab names and lit rows, warm-up (W) pins a search-point place and keeps 2 runs, then with Mapillary blocked both places load and play (22) |
 | mix.mjs | experiment 5 (360° + flat) at two places: flat photos found from the coverage tiles, A anchored (drawn in its camera's direction, gone when turned round, no stray lines off-axis, fading in/out, F/G face the photos and let go), B layer b never holding a photo it has left, H (20) |
+| menus.mjs | the square menus (menu.js) in place of the system's pop-up menus: mouse, keys (Enter ↓ Enter, Esc), Space still plays, inside the MIDI panel and take ▾; the top bar fits at 1440–1728 wide (16) |
 | kick-editor.mjs | kick timing with an audio probe; `HEADED=1` for the real display/audio |
 | svreal.mjs | real Google Street View in a visible window (a few billed panorama loads) |
 | svapp.mjs, apptest.mjs, appdemo.mjs | the Mac app (quit the running app first: one instance only); appdemo opens the demo project, warms up in the app and plays all 8 pads with Mapillary blocked |

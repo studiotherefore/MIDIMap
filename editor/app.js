@@ -10,6 +10,7 @@ import { readToken, makeGraph, TILES, imagesNearFromTiles, bearing, distance, Ru
 import { PanoBlend, BLEND_MODES } from './renderer.js';
 import { FxChain, PARAMS, PRESETS, neutralLook } from './fx.js';
 import { PresetSync } from '../experiments/lib/presets-sync.js';
+import { squareMenu } from './menu.js';
 import { Kick, KICKS } from './kick.js';
 import { ProjectStore, PROJECT_VERSION, migrate, fingerprint, download } from './project.js';
 import { Profiles, parse, srcOf, describe, shortName, hardwareName, MINILAB, PROFILE_VERSION } from './midi.js';
@@ -927,8 +928,8 @@ function setBMode(mode) {
 function sync() {
   setSw('#tempo', S.tempo);
   if (document.activeElement !== $('#bpm')) $('#bpm').value = S.bpm;
-  $('#spb').value = String(S.stepsPerBeat);
-  $('#clock-source').value = clock.source;
+  setSeg('#spb', 'spb', S.stepsPerBeat);
+  setSeg('#clock-source', 'clock', clock.source);
   setSeg('#kick-type', 'kick', kick.type);
   $('#bpm').disabled = $('#tap').disabled = $('#bpm-down').disabled = $('#bpm-up').disabled = external();
   $('#speed').hidden = S.tempo;
@@ -1946,8 +1947,13 @@ if (OUTPUT) {
 }
 
 // ---- tempo controls -----------------------------------------------------------------------
-const spbShort = (spb) => ({ 0.25: '1 / 4 beats', 0.5: '1 / 2 beats', 1: '1 / beat', 2: '2 / beat', 4: '4 / beat' })[spb];
-$('#spb').replaceChildren(...STEPS_PER_BEAT.map((v) => Object.assign(document.createElement('option'), { value: String(v), textContent: spbShort(v) })));
+// Steps per beat as segmented buttons (¼ = one step every 4 beats); each says it in full on hover.
+const spbShort = (spb) => ({ 0.25: '¼', 0.5: '½', 1: '1', 2: '2', 4: '4' })[spb];
+$('#spb').replaceChildren(...STEPS_PER_BEAT.map((v) => {
+  const b = Object.assign(document.createElement('button'), { textContent: spbShort(v), title: `${spbLabel(v)} (, .)` });
+  b.dataset.spb = String(v);
+  return b;
+}));
 onSwitch('#tempo', toggleTempo);
 $('#bpm-down').addEventListener('click', (e) => setBpm(S.bpm - (e.shiftKey ? 5 : 1)));
 $('#bpm-up').addEventListener('click', (e) => setBpm(S.bpm + (e.shiftKey ? 5 : 1)));
@@ -1955,9 +1961,11 @@ $('#bpm-up').addEventListener('click', (e) => setBpm(S.bpm + (e.shiftKey ? 5 : 1
 $('#bpm').addEventListener('change', (e) => { setBpm(+e.target.value || S.bpm); e.target.blur(); });
 $('#bpm').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); });
 $('#tap').addEventListener('click', tap);
-$('#spb').addEventListener('change', (e) => { setStepsPerBeat(+e.target.value); e.target.blur(); });
-$('#clock-source').addEventListener('change', (e) => { setClockSource(e.target.value); e.target.blur(); });
+for (const b of $('#spb').querySelectorAll('[data-spb]')) b.addEventListener('click', () => setStepsPerBeat(+b.dataset.spb));
+for (const b of $('#clock-source').querySelectorAll('[data-clock]')) b.addEventListener('click', () => setClockSource(b.dataset.clock));
 for (const b of $('#kick-type').querySelectorAll('[data-kick]')) b.addEventListener('click', () => setKick(b.dataset.kick));
+// The remaining choose-from-a-list controls get the editor's own square menu.
+if (!OUTPUT) for (const id of ['#midi-profile', '#take-pad', '#out-display', '#place-slot']) if ($(id)) squareMenu($(id));
 window.blend.clock = clock;
 window.blend.onMidi = onMidi; // lets a page feed in a fake clock for testing
 sync();
@@ -2173,7 +2181,7 @@ function renderProjects() {
 function renderProjectState() {
   const dirty = isDirty();
   $('#project-name').textContent = project.name || 'untitled';
-  $('#project-state').textContent = !project.name ? '● not saved' : dirty ? '● unsaved changes' : '● saved';
+  $('#project-state').textContent = !project.name ? '● not saved' : dirty ? '● unsaved' : '● saved';
   $('#project-state').className = !project.name || dirty ? 'unsaved' : 'saved';
 }
 

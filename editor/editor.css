@@ -191,13 +191,13 @@ body.output #out-hint:not([hidden]) { display: block; position: fixed; top: 14px
 .pads .head .title { color: var(--hot); letter-spacing: .18em; }
 .pads .body { padding: 0 10px 9px; }
 .pads.closed .body { display: none; }
-.slots { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.slots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
 .slot { position: relative; border: 1px solid var(--line-2); padding: 9px 8px; cursor: pointer; min-width: 0; }
 .slot:hover { border-color: var(--txt-2); }
 .slot b { color: var(--hot); font-weight: normal; margin-right: 5px; }
 .slot .n { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slot .n[contenteditable=true] { outline: 1px solid var(--hot); text-overflow: clip; }
-.slot .src { font-size: 10px; color: var(--txt-2); white-space: nowrap; }
+.slot .src { display: block; font-size: 10px; color: var(--txt-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slot .src::before { content: "■ "; color: var(--run); }
 .slot.on { border-color: var(--hot); color: var(--hot); }
 .slot .store { position: absolute; top: 3px; right: 3px; padding: 0 5px; font-size: 10px; opacity: 0; }
@@ -376,3 +376,40 @@ body.perform:not(.bare) #view { width: min(100cqw, 100cqh * 16 / 9); height: aut
 #warm-state:empty { display: none; }
 .slot .warm { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--run); width: 0; }
 .slot .src.ready::after { content: " · ready offline"; color: var(--run); }
+/* The top bar's choices (steps per beat, clock) stay on one line. */
+.topbar .seg { flex-wrap: nowrap; }
+.topbar .seg button { padding-left: 6px; padding-right: 6px; }
+
+/* The top bar fits the window: a long project name is cut short, and on a laptop-sized
+   window (the app opens at 1440 wide) the "project:" word and the key hints go and
+   everything sits closer. The keys still work; the keys tab lists them. */
+#project-name { display: inline-block; max-width: 12em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+@media (max-width: 1560px) {
+  .topbar { gap: 6px; padding: 0 10px; }
+  .topbar .wide, .topbar kbd { display: none; }
+  .topbar .group { padding: 0 5px; gap: 4px; }
+}
+@media (max-width: 1380px) {
+  .mark { letter-spacing: .18em; margin-right: 0; }
+  .topbar button { padding-left: 7px; padding-right: 7px; }
+  .topbar .seg button { padding-left: 5px; padding-right: 5px; }
+  #bpm { width: 3.6em; }
+  #project-name { max-width: 8em; }
+}
+
+/* Square menus (menu.js): a button in the select's place and a dark, square list. */
+select.sq-source { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }
+button.sq-menu { display: inline-flex; align-items: center; gap: 8px; text-align: left; background: var(--panel); min-width: 0; max-width: 100%; }
+button.sq-menu .sq-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+button.sq-menu .sq-caret { color: var(--txt-2); }
+button.sq-menu:hover .sq-caret, button.sq-menu.open .sq-caret { color: var(--hot); }
+button.sq-menu.open { border-color: var(--hot); color: var(--hot); }
+.inline button.sq-menu, .segrow button.sq-menu { flex: 1; }
+.sq-list { position: fixed; z-index: 60; margin: 0; padding: 2px; list-style: none; background: var(--panel-2); border: 1px solid var(--hot);
+  max-height: min(320px, 60vh); overflow-y: auto; max-width: 420px; box-shadow: 0 6px 18px rgba(0,0,0,.6); text-transform: lowercase; }
+.sq-list li { padding: 4px 9px; border: 1px solid transparent; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sq-list li.at { border-color: var(--line-2); color: var(--txt); }
+.sq-list li.on { color: var(--hot); }
+.sq-list li.on::before { content: "■ "; }
+.sq-list li:not(.on)::before { content: "■ "; color: transparent; }
+.sq-list li.off { opacity: .45; cursor: default; }
