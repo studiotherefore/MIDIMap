@@ -413,3 +413,14 @@ button.sq-menu.open { border-color: var(--hot); color: var(--hot); }
 .sq-list li.on::before { content: "■ "; }
 .sq-list li:not(.on)::before { content: "■ "; color: transparent; }
 .sq-list li.off { opacity: .45; cursor: default; }
+
+/* The flat photos layer's section (left pane). */
+.flat-head { display: flex; align-items: center; gap: 10px; margin: 2px 0 4px; }
+#flat-frame .segrow { grid-template-columns: 7.5em minmax(0, 1fr); }
+#flat-frame .seg.fseg { flex-wrap: wrap; }
+#flat-frame .seg.fseg button { padding: 2px 7px; font-size: 11px; }
+#flat-frame .seg.fseg button small { color: var(--txt-2); margin-left: 4px; font-size: 10px; }
+#flat-frame .seg.fseg button.on small { color: var(--hot); }
+#flat-frame h3.sub { margin-top: 10px; }
+#flat-frame kbd { margin-left: 3px; }
+#flat-modes button { font-size: 11px; padding: 2px 7px; }

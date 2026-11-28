@@ -21,15 +21,17 @@ export function laneOf(key) {
   if (['mode', 'mix', 'smooth', 'bMode', 'delay', 'runB'].includes(key)) return 'blend';
   if (key === 'live') return 'live';
   if (key === 'kick') return 'kick';
+  if (key.startsWith('flat.')) return 'flats';
   if (key.startsWith('look.tint_')) return 'fx.tint';
   if (key.startsWith('look.')) return `fx.${key.slice(5)}`;
   return 'other';
 }
 
-export const LANE_LABEL = { route: 'route', camera: 'camera', blend: 'blend', live: 'live', kick: 'kick' };
+export const LANE_LABEL = { route: 'route', camera: 'camera', blend: 'blend', live: 'live', kick: 'kick', flats: 'flat photos' };
 export const LANE_TITLE = {
   route: 'places, photos, Street View panoramas, direction', camera: 'looking up, turning, glancing, field of view, hold the sun',
   blend: 'blend mode, mix, dissolve, layer B', live: 'live on/off', kick: 'kick off / 808 / 909',
+  flats: 'flat photos: on/off, how many, size, which, their look, the age rule',
 };
 
 export class Recorder {

@@ -364,6 +364,27 @@ stay frozen (experiment 3 started as a copy of 2).
   U.** In the perform view the take bar and take chips stay, the lanes fold
   away. Experiment 4 stays as it was (frozen). The take, take2, overdub and
   seqlayout suites now run on `/editor/`; phase5 uses the info tab.
+- **Flat photos layer** (2026-11-28; experiment 5's "anchored", the author chose
+  its own layer over a layer-B choice): `editor/flats.js` (`FlatLayer`: `nearby()`
+  from the map's coverage tiles + details for the nearest 200, `pick()` within
+  reach / order / year / camera, `update()` fades and keeps renderer slots) and
+  `experiments/lib/flat-photos.js` (shared with experiment 5: `camera()`, the lens
+  limit, `kindOf()`, `FLAT_GLSL` with projection, edges, the group look `grade()`
+  and the age rule). `renderer.js` draws up to 8 slots (6 wanted + fading) in the
+  same pass as A + B (texture units 4–11), blended over them with the layer's own
+  blend and mix; the effects chain, video recording and output follow at no cost.
+  State `S.flat` (`FLAT_DEFAULTS()`: on, count, reach, scale, fade, mix, blend,
+  feather, order, year, kind, age, ageSpan, look). Left pane section "flat
+  photos" (folded while off). Keys: N on/off, Shift+N first (nearest/newest/
+  oldest), J / Shift+J how many (1–6), E / Shift+E size (.1×–4×), Y / X year /
+  camera (Shift: back), A / Shift+A older photos (as is/fainter/sepia/both) / fully
+  at 5/10/20 y; sliders Tab + ← →, Esc. MIDI: `flat.*` controls (15). Mirror: `flat`
+  in `MIRROR_KEYS` plus the chosen photos' details (`flats`, `slim()`); the output
+  only fades them (same photos, verified). Takes: `flat.*` / `flat.look.*` keys,
+  lane "flat photos" (`LANE_ORDER`). Projects: `flats` (missing = defaults).
+  Mapillary only: greyed out with Street View. 31 checks (`tests/editor/flats.mjs`).
+  Not brought over: face the photos (F/G in experiment 5; would fight follow /
+  hold the sun).
 - Verified 2026-10-01 with Playwright: 42 parity checks (keys, mouse, fake
   MiniLab, learn, looks with a faked API, output mirroring, recording), the
   clock and kick timing tests.
@@ -486,7 +507,7 @@ a chain per photo: settings inside the one pass are free, but the editor's
 multi-pass effects per photo would cost ~7× at 6 photos (see the 2026-11-28
 answer); the plan is a group look here and the heavy effects once, on the whole
 picture, in the editor. 42 checks (`tests/editor/mix.mjs`).
-Still to try (the author, 2026-11-27): A in the editor as a layer.
+A is in the editor as the flat photos layer (2026-11-28); the lens, kinds and shader functions are shared (`experiments/lib/flat-photos.js`).
 **Lens limit**: OpenSfM's polynomial (focal, k1, k2) bends back far off-axis
 (a phone: ~77°), so a photo reappeared as thin bright lines across the view;
 `lensLimit()` stops each photo at its corners (+2%, never past the fold).
@@ -619,8 +640,8 @@ Browsers, testing and tools:
 
 See `HANDOFF.md`. In short: the recorder is in the editor; experiment 5
 (360° + flat): the author chose A (anchored); fading, "face the photos" and
-choosing which flat photos (order, year, camera) added; next to try: A in
-the editor as a layer. MIDI mapping comes back later (the real MiniLab profile maps
+choosing which flat photos (order, year, camera), size, up to 6, their look and
+the age rule added, and A is in the editor as its own layer (2026-11-28). MIDI mapping comes back later (the real MiniLab profile maps
 knobs 1–4 on channel 1 to brightness (as an endless knob, probably by
 mistake) / contrast / saturation / hue, over mix / delay / dissolve / speed).
 Later: external MIDI clock with a real device; place banks; offline

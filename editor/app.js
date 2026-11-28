@@ -8,6 +8,8 @@
 /* global maplibregl */
 import { readToken, makeGraph, TILES, imagesNearFromTiles, bearing, distance, Run } from '../experiments/lib/mapillary.js';
 import { PanoBlend, BLEND_MODES } from './renderer.js';
+import { FlatLayer, FLAT_DEFAULTS, MAX_SHOWN, REACHES, FADES, FEATHERS, slim } from './flats.js';
+import { SCALES as FLAT_SCALES, LOOK0 as FLAT_LOOK0, AGE_RULES, AGE_SPANS, ORDERS as FLAT_ORDERS, KINDS as FLAT_KINDS } from '../experiments/lib/flat-photos.js';
 import { FxChain, PARAMS, PRESETS, neutralLook } from './fx.js';
 import { PresetSync } from '../experiments/lib/presets-sync.js';
 import { squareMenu } from './menu.js';
@@ -75,6 +77,7 @@ const S = {
   live: true, // L: the output shows the picture (true) or fades to black (false)
   loop: false, loopIn: null, loopOut: null, // I / O / Shift+I: play round a stretch of the run
   source: 'mapillary', svMotion: 'travel',  // layer A: Mapillary runs or Google Street View (G); travel hops, drift turns
+  flat: FLAT_DEFAULTS(), // the flat photos layer (N): see flats.js
 };
 let shown = { a: null, b: null };  // photo ids currently on each layer
 let shownA = null;
@@ -524,6 +527,7 @@ function tick(now) {
   } else {
     const [w, h] = renderer.fitCanvas();
     fx.resize(w, h);
+    updateFlats(dt);
     renderer.render({ yaw, pitch, fov: S.fov }, { mode: S.mode, mix: S.mix }, S.smooth * stepDuration(), fx.sceneTarget);
     fx.render(look, now, OUTPUT || recorder ? fade : 1);
     if (recorder) recorder.frame($('#view'));
@@ -693,6 +697,121 @@ new ResizeObserver(() => map.resize()).observe($('#map'));
 window.blend.map = map;
 window.blend.findRun = (...a) => findRun(...a); // for tests and the console
 const mapIdle = () => new Promise((r) => (map.loaded() && map.areTilesLoaded() ? r() : map.once('idle', r)));
+
+// ---- the flat photos layer (experiment 5's "anchored"; flats.js chooses, renderer.js draws) --------
+// Flat photos taken near layer A's 360° photo, inside the view where their cameras pointed,
+// with their own look and the age rule. Mapillary only (Google's picture can't be drawn into).
+const flats = new FlatLayer({ graph, map, photo: (url) => photo(url) });
+window.blend.flats = flats;
+function updateFlats(dt) {
+  const F = S.flat;
+  const here = S.runA?.at(S.index);
+  if (!OUTPUT && F.on && here) {
+    flats.nearby(here).then((found) => { if (found) syncFlat(); }).catch((err) => status(`Flat photos: ${err.message}`, true));
+    const before = flats.pickKey;
+    flats.pick(here, F);
+    if (flats.pickKey !== before) syncFlat();
+  }
+  flats.update(dt, F, renderer, here ? new Date(here.captured_at).getTime() : 0);
+}
+function setFlat(change) {
+  Object.assign(S.flat, change);
+  flats.pickKey = '';
+  syncFlat();
+  if (!OUTPUT) postState();
+}
+// Round a list (O, Y, X, A): d = 1 next, -1 back. stepFlat stops at the ends (J, E).
+function cycleFlat(key, list, d = 1) {
+  const i = list.indexOf(S.flat[key]);
+  setFlat({ [key]: list[((i < 0 ? 0 : i) + d + list.length) % list.length] });
+}
+function stepFlat(key, list, d) {
+  const i = list.indexOf(S.flat[key]);
+  setFlat({ [key]: list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + d))] });
+}
+// The years and cameras to choose from here (any first), from the flat photos within 60 m.
+function flatChoiceLists() {
+  const { years, kinds } = flats.choices(S.runA?.at(S.index), S.flat);
+  return { years: [0, ...[...years.keys()].sort((x, y) => x - y)], kinds: ['any', ...Object.keys(FLAT_KINDS).filter((k) => k !== 'any' && kinds.has(k))], counts: { years, kinds } };
+}
+
+let flatChoicesKey = '';
+function syncFlat() {
+  if (OUTPUT) return;
+  const F = S.flat;
+  setSw('#flat-on', F.on);
+  $('#flat-body').hidden = !F.on;
+  $('#flat-off-note').hidden = F.on;
+  [...$('#flat-modes').children].forEach((b, i) => b.classList.toggle('on', i === F.blend));
+  $('#flat-mix').value = F.mix;
+  $('#flat-mix-val').textContent = F.mix.toFixed(2);
+  setSeg('#flat-count', 'n', F.count);
+  setSeg('#flat-reach', 'm', F.reach);
+  setSeg('#flat-scale', 'x', F.scale);
+  setSeg('#flat-fade', 's', F.fade);
+  setSeg('#flat-feather', 'f', F.feather);
+  setSeg('#flat-order', 'o', F.order);
+  setSeg('#flat-age', 'a', F.age);
+  setSeg('#flat-span', 'y', F.ageSpan);
+  for (const k of ['brightness', 'contrast', 'saturation', 'hue', 'tint']) {
+    const el = $(`#flat-${k}`);
+    if (document.activeElement !== el) el.value = F.look[k];
+    $(`#flat-${k}-val`).textContent = k === 'hue' ? `${Math.round(F.look.hue)}°` : F.look[k].toFixed(2);
+  }
+  $('#flat-colour').value = '#' + ['tint_r', 'tint_g', 'tint_b'].map((c) => Math.round(F.look[c] * 255).toString(16).padStart(2, '0')).join('');
+  // Year and camera buttons: what's here, with how many.
+  const { years, kinds, counts } = flatChoiceLists();
+  const key = JSON.stringify([years, kinds, [...counts.years], [...counts.kinds]]);
+  if (key !== flatChoicesKey) {
+    flatChoicesKey = key;
+    $('#flat-year').innerHTML = years.map((y) => `<button data-y="${y}" title="${y ? `${counts.years.get(y)} flat photo${counts.years.get(y) === 1 ? '' : 's'} from ${y} within 60 m` : 'any year'}">${y ? `${y}<small>${counts.years.get(y)}</small>` : 'any'}</button>`).join('');
+    $('#flat-kind').innerHTML = kinds.map((k) => `<button data-k="${k}" title="${k === 'any' ? 'any kind of camera' : `${counts.kinds.get(k)} ${FLAT_KINDS[k]} photo${counts.kinds.get(k) === 1 ? '' : 's'} within 60 m`}">${k === 'any' ? 'any' : `${FLAT_KINDS[k]}<small>${counts.kinds.get(k)}</small>`}</button>`).join('');
+  }
+  setSeg('#flat-year', 'y', F.year);
+  setSeg('#flat-kind', 'k', F.kind);
+  const n = Math.min(F.count, flats.wanted.length);
+  const which = [F.order !== 'nearest' && F.order, F.year, F.kind !== 'any' && FLAT_KINDS[F.kind]].filter(Boolean).join(', ');
+  $('#flat-facts').textContent = !F.on ? '' : S.source === 'sv' ? 'not with street view' : flats.area === null ? 'looking…'
+    : n ? `${n} within ${F.reach} m${which ? ` (${which})` : ''} · ${flats.area} here` : `none${which ? ` (${which})` : ''} within ${F.reach} m`;
+}
+
+if (!OUTPUT) {
+  $('#flat-modes').replaceChildren(...BLEND_MODES.map((name, i) => {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.addEventListener('click', () => { setFlat({ blend: i }); b.blur(); });
+    return b;
+  }));
+  onSwitch('#flat-on', () => setFlat({ on: !S.flat.on }));
+  const segClick = (sel, fn) => $(sel).addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { fn(b.dataset); b.blur(); } });
+  segClick('#flat-count', (d) => setFlat({ count: +d.n }));
+  segClick('#flat-reach', (d) => setFlat({ reach: +d.m }));
+  segClick('#flat-scale', (d) => setFlat({ scale: +d.x }));
+  segClick('#flat-fade', (d) => setFlat({ fade: +d.s }));
+  segClick('#flat-feather', (d) => setFlat({ feather: +d.f }));
+  segClick('#flat-order', (d) => setFlat({ order: d.o }));
+  segClick('#flat-year', (d) => setFlat({ year: +d.y }));
+  segClick('#flat-kind', (d) => setFlat({ kind: d.k }));
+  segClick('#flat-age', (d) => setFlat({ age: d.a }));
+  segClick('#flat-span', (d) => setFlat({ ageSpan: +d.y }));
+  // Sliders: the mouse lets go of them by itself; from the keys, Tab to one, ← →, then Esc or Enter.
+  const slider = (sel, fn) => {
+    const el = $(sel);
+    el.addEventListener('input', () => fn(+el.value));
+    el.addEventListener('pointerup', () => el.blur());
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'Enter') el.blur(); });
+  };
+  slider('#flat-mix', (v) => setFlat({ mix: v }));
+  for (const k of ['brightness', 'contrast', 'saturation', 'hue', 'tint']) slider(`#flat-${k}`, (v) => setFlat({ look: { ...S.flat.look, [k]: v } }));
+  $('#flat-colour').addEventListener('input', (e) => {
+    const v = e.target.value;
+    const [tint_r, tint_g, tint_b] = [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16) / 255);
+    setFlat({ look: { ...S.flat.look, tint_r, tint_g, tint_b, tint: S.flat.look.tint || 0.5 } }); // a colour with no tint would show nothing
+  });
+  $('#flat-colour').addEventListener('change', (e) => e.target.blur());
+  $('#flat-look-reset').addEventListener('click', () => { setFlat({ look: { ...FLAT_LOOK0 } }); $('#flat-look-reset').blur(); });
+  setInterval(() => { if (S.flat.on) syncFlat(); }, 1000); // the counts follow as you move
+}
 
 map.on('load', () => {
   map.addSource('mly', { type: 'vector', tiles: [`${TILES}?access_token=${encodeURIComponent(token)}`], minzoom: 0, maxzoom: 14 });
@@ -952,6 +1071,7 @@ function sync() {
   [...$('#modes').children].forEach((b, i) => b.classList.toggle('on', i === S.mode));
   syncCamera();
   if (!OUTPUT) {
+    syncFlat();
     renderLive();
     if (sv) { renderSource(); setSeg('#sv-motion', 'motion', S.svMotion); }
     setSw('#loop', S.loop);
@@ -1079,6 +1199,15 @@ window.addEventListener('keydown', (e) => {
     S.mode = (S.mode + (e.code === 'BracketRight' ? 1 : -1) + BLEND_MODES.length) % BLEND_MODES.length;
     sync();
   }
+  // The flat photos layer.
+  else if (e.code === 'KeyN' && e.shiftKey) cycleFlat('order', FLAT_ORDERS);
+  else if (e.code === 'KeyN') setFlat({ on: !S.flat.on });
+  else if (e.code === 'KeyJ') stepFlat('count', [1, 2, 3, 4, 5, 6], e.shiftKey ? -1 : 1);
+  else if (e.code === 'KeyE') stepFlat('scale', FLAT_SCALES, e.shiftKey ? -1 : 1);
+  else if (e.code === 'KeyY') cycleFlat('year', flatChoiceLists().years, e.shiftKey ? -1 : 1);
+  else if (e.code === 'KeyX') cycleFlat('kind', flatChoiceLists().kinds, e.shiftKey ? -1 : 1);
+  else if (e.code === 'KeyA' && e.shiftKey) cycleFlat('ageSpan', AGE_SPANS);
+  else if (e.code === 'KeyA') cycleFlat('age', AGE_RULES);
 });
 
 // Drag to look around; the wheel zooms.
@@ -1751,11 +1880,14 @@ setInterval(() => {
 // photos, so the output never waits on the editor's screen. Its own channel name,
 // so experiment 3 open in another tab doesn't interfere.
 
-const MIRROR_KEYS = ['bMode', 'delay', 'dir', 'fps', 'mode', 'mix', 'smooth', 'sharp', 'pitch', 'fov', 'follow', 'yawOffset', 'glance', 'sun', 'tempo', 'bpm', 'stepsPerBeat', 'live', 'loop', 'loopIn', 'loopOut', 'source', 'svMotion'];
+const MIRROR_KEYS = ['bMode', 'delay', 'dir', 'fps', 'mode', 'mix', 'smooth', 'sharp', 'pitch', 'fov', 'follow', 'yawOffset', 'glance', 'sun', 'tempo', 'bpm', 'stepsPerBeat', 'live', 'loop', 'loopIn', 'loopOut', 'source', 'svMotion', 'flat'];
+// The flat photos the editor chose (their details), so the output shows the same ones.
+const flatsShown = () => (S.flat.on ? flats.wanted.slice(0, S.flat.count) : []);
+const flatsKey = () => `${S.flat.on}:${flatsShown().map((d) => d.id).join(',')}`;
 const channel = new BroadcastChannel('midimap-editor');
 let posted = '';
 function postState() {
-  posted = `${S.runA?.id}:${S.index}:${S.live}:${S.bMode}:${S.runB?.id}:${S.source}:${sv?.ready ? sv.engine.pano.getPano() : ''}`;
+  posted = `${S.runA?.id}:${S.index}:${S.live}:${S.bMode}:${S.runB?.id}:${S.source}:${sv?.ready ? sv.engine.pano.getPano() : ''}:${flatsKey()}`;
   channel.postMessage({
     S: Object.fromEntries(MIRROR_KEYS.map((k) => [k, S[k]])),
     look: { ...look },
@@ -1764,18 +1896,21 @@ function postState() {
     runB: S.bMode === 'run' ? S.runB?.id || null : null,
     index: S.index,
     sv: S.source === 'sv' && sv?.ready ? { pano: sv.engine.pano.getPano(), heading: (sv.engine.heading + sv.glance + 360) % 360, pitch: sv.engine.pitch } : null,
+    flats: flatsShown().map(slim),
   });
 }
 function postIfMoved() {
-  if (posted !== `${S.runA?.id}:${S.index}:${S.live}:${S.bMode}:${S.runB?.id}:${S.source}:${sv?.ready ? sv.engine.pano.getPano() : ''}`) postState();
+  if (posted !== `${S.runA?.id}:${S.index}:${S.live}:${S.bMode}:${S.runB?.id}:${S.source}:${sv?.ready ? sv.engine.pano.getPano() : ''}:${flatsKey()}`) postState();
 }
 
 if (OUTPUT) {
   let loadingA = null;
   let loadingB = null;
   channel.onmessage = async ({ data }) => {
-    for (const k of MIRROR_KEYS) S[k] = data.S[k];
+    for (const k of MIRROR_KEYS) if (data.S[k] !== undefined) S[k] = data.S[k];
     Object.assign(look, data.look);
+    // Same objects for the same photos, so each keeps its camera (worked out once).
+    flats.wanted = (data.flats || []).map((d) => flats.cache.get(d.id) || (flats.cache.set(d.id, d), d));
     svState = data.sv;
     sv.show(S.source === 'sv');
     if (S.source === 'sv' && !sv.engine) sv.start().catch((err) => status(err.message, true));
@@ -1991,6 +2126,7 @@ const DEFAULT_PROJECT = () => ({
   audio: { kick: 'off', volume: 0.5, offset: 0 },
   output: { fullscreen: true, display: null, syphonFps: 30 },
   midi: { profile: null },
+  flats: FLAT_DEFAULTS(),
 });
 
 function captureProject(name = project.name) {
@@ -2010,6 +2146,7 @@ function captureProject(name = project.name) {
     audio: { kick: kick.type, volume: kick.volume, offset: kick.offset },
     output: { fullscreen: outFull, display: display?.label || null, syphonFps: lastSyphonFps },
     midi: { profile: profiles.current },
+    flats: JSON.parse(JSON.stringify(S.flat)),
   };
 }
 
@@ -2023,6 +2160,9 @@ function applySettings(p) {
   const A = { ...d.audio, ...p.audio };
   const O = { ...d.output, ...p.output };
   setSlots(Array.isArray(p.places) && p.places.length === SLOT_COUNT ? p.places : d.places);
+  S.flat = { ...FLAT_DEFAULTS(), ...p.flats, look: { ...FLAT_LOOK0, ...p.flats?.look } };
+  flats.pickKey = '';
+  syncFlat();
   Object.assign(S, { mode: L.mode, mix: L.mix, smooth: L.smooth, delay: L.delay });
   if (L.bMode !== 'run') setBMode(L.bMode);
   Object.assign(look, neutralLook(), p.effects);
@@ -2247,7 +2387,7 @@ if (!OUTPUT) {
 // A project can open with the kick on, but browsers only allow sound after a
 // click or key press: the first one starts it.
 if (!OUTPUT) for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { if (kick.ctx?.state === 'suspended') kick.ctx.resume(); }, { capture: true });
-if (!OUTPUT) Object.assign(window.blend, { project, captureProject, fingerprint }); // for tests and the console
+if (!OUTPUT) Object.assign(window.blend, { project, captureProject, fingerprint, applySettings }); // for tests and the console
 
 // ---- the controls MIDI can reach (phase 4) ------------------------------------------------
 // id → what it is and how to set it. The ids are what profiles store, and what
@@ -2267,6 +2407,20 @@ function buildControls() {
   choice('blend', 'blend mode', BLEND_MODES.map((_, i) => i), () => S.mode, (v) => { S.mode = v; sync(); });
   trigger('blend.next', 'next blend mode', () => { S.mode = (S.mode + 1) % BLEND_MODES.length; sync(); });
   trigger('blend.prev', 'previous blend mode', () => { S.mode = (S.mode + BLEND_MODES.length - 1) % BLEND_MODES.length; sync(); });
+  // the flat photos layer
+  toggle('flat.on', 'flat photos on / off', () => S.flat.on, () => setFlat({ on: !S.flat.on }));
+  range('flat.mix', 'flat photos mix', 0, 1, () => S.flat.mix, (v) => setFlat({ mix: v }));
+  choice('flat.blend', 'flat photos blend mode', BLEND_MODES.map((_, i) => i), () => S.flat.blend, (v) => setFlat({ blend: v }));
+  choice('flat.count', 'flat photos at once', [1, 2, 3, 4, 5, 6], () => S.flat.count, (v) => setFlat({ count: v }));
+  choice('flat.scale', 'flat photos size', FLAT_SCALES, () => S.flat.scale, (v) => setFlat({ scale: v }));
+  choice('flat.reach', 'flat photos within', REACHES, () => S.flat.reach, (v) => setFlat({ reach: v }));
+  choice('flat.order', 'flat photos first', FLAT_ORDERS, () => S.flat.order, (v) => setFlat({ order: v }));
+  choice('flat.age', 'older flat photos', AGE_RULES, () => S.flat.age, (v) => setFlat({ age: v }));
+  trigger('flat.year.next', 'flat photos: next year', () => cycleFlat('year', flatChoiceLists().years));
+  trigger('flat.kind.next', 'flat photos: next camera', () => cycleFlat('kind', flatChoiceLists().kinds));
+  for (const [k, lab, min, max] of [['brightness', 'brightness', 0, 3], ['contrast', 'contrast', 0, 3], ['saturation', 'saturation', 0, 3], ['hue', 'hue', 0, 360], ['tint', 'tint', 0, 1]]) {
+    range(`flat.look.${k}`, `flat photos ${lab}`, min, max, () => S.flat.look[k], (v) => setFlat({ look: { ...S.flat.look, [k]: v } }));
+  }
   // playback
   trigger('play', 'play / pause', togglePlay);
   trigger('step.fwd', 'step forward', () => step(1));
@@ -2695,7 +2849,7 @@ async function setSource(source, place) {
 function renderSource() {
   const on = S.source === 'sv';
   setSeg('#source', 'src', S.source);
-  for (const id of ['#layer-b-frame', '#blend-frame']) $(id).classList.toggle('na', on);
+  for (const id of ['#layer-b-frame', '#blend-frame', '#flat-frame']) $(id).classList.toggle('na', on);
   for (const id of ['#sun', '#sharp']) $(id).classList.toggle('na', on);
   for (const [id, r] of rows) {
     const na = on && !SV_EFFECTS.has(id);
@@ -2804,6 +2958,10 @@ function takeState() {
     st.image = S.runA.ids[S.index];
   }
   for (const k of Object.keys(neutralLook())) st[`look.${k}`] = round(look[k], 4);
+  for (const [k, v] of Object.entries(S.flat)) {
+    if (k === 'look') for (const [lk, lv] of Object.entries(v)) st[`flat.look.${lk}`] = round(lv, 4);
+    else st[`flat.${k}`] = round(v);
+  }
   return st;
 }
 
@@ -2842,6 +3000,13 @@ function applyTakeState(st) {
   }
   if (on('live') && st.live !== undefined && st.live !== S.live) S.live = st.live;
   if (on('kick') && st.kick && st.kick !== kick.type) setKick(st.kick);
+  let flatChanged = false;
+  for (const [k, v] of Object.entries(st)) {
+    if (!k.startsWith('flat.') || !on(k)) continue;
+    if (k.startsWith('flat.look.')) { const lk = k.slice(10); if (S.flat.look[lk] !== v) { S.flat.look[lk] = v; flatChanged = true; } }
+    else if (S.flat[k.slice(5)] !== v) { S.flat[k.slice(5)] = v; flatChanged = true; }
+  }
+  if (flatChanged) { flats.pickKey = ''; if (!OUTPUT) syncFlat(); }
   let looked = false;
   for (const k of Object.keys(neutralLook())) if (on(`look.${k}`) && st[`look.${k}`] !== undefined && look[k] !== st[`look.${k}`]) { look[k] = st[`look.${k}`]; looked = true; }
   if (looked && !OUTPUT) refreshEffects(); // the sliders follow the take, so you can see where you'd be playing over
@@ -3079,7 +3244,7 @@ function undoOverdub() {
 
 // ---- the lanes ----
 
-const LANE_ORDER = ['route', 'camera', 'blend', 'live', 'kick'];
+const LANE_ORDER = ['route', 'camera', 'blend', 'flats', 'live', 'kick'];
 function lanesOf(prep) {
   const has = new Set([...prep.lanes.keys(), ...(take.od ? take.od.open.keys() : [])]);
   const fx = [...has].filter((l) => l.startsWith('fx.')).sort();

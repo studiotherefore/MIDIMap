@@ -107,6 +107,33 @@
         <div class="row"><span>mix <span class="cc">cc 74</span></span><input type="range" id="mix" min="0" max="1" step="0.01" value="0.5"><span class="v" id="mix-val"></span></div>
         <div class="row"><span>cut ↔ dissolve <span class="cc">cc 76</span></span><input type="range" id="smooth" min="0" max="1" step="0.01" value="0"><span class="v" id="smooth-val"></span></div>
       </div>
+      <div class="frame" id="flat-frame">
+        <h3>flat photos <span>N</span></h3>
+        <div class="flat-head"><span class="sw" id="flat-on" role="switch" tabindex="0" title="flat photos on / off (N)" data-learn="flat.on"><i></i>on</span><span id="flat-facts" class="dim"></span></div>
+        <p class="note" id="flat-off-note">Photos from phones, dashcams and other ordinary cameras taken near here, drawn inside the 360° view where their cameras pointed. N turns them on.</p>
+        <div id="flat-body" hidden>
+          <div id="flat-modes" class="buttons" data-learn="flat.blend"></div>
+          <div class="row"><span>mix</span><input type="range" id="flat-mix" min="0" max="1" step="0.01" data-learn="flat.mix"><span class="v" id="flat-mix-val"></span></div>
+          <div class="segrow"><span>how many <kbd>J</kbd></span><span class="seg fseg" id="flat-count" data-learn="flat.count"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button><button data-n="5">5</button><button data-n="6">6</button></span></div>
+          <div class="segrow"><span>within</span><span class="seg fseg" id="flat-reach" data-learn="flat.reach"><button data-m="15">15 m</button><button data-m="30">30 m</button><button data-m="60">60 m</button></span></div>
+          <div class="segrow"><span>size <kbd>E</kbd></span><span class="seg fseg" id="flat-scale" data-learn="flat.scale"><button data-x="0.1">.1×</button><button data-x="0.5">.5×</button><button data-x="1">real</button><button data-x="1.5">1.5×</button><button data-x="2">2×</button><button data-x="3">3×</button><button data-x="4">4×</button></span></div>
+          <div class="segrow"><span>fade</span><span class="seg fseg" id="flat-fade"><button data-s="0">off</button><button data-s="0.8">0.8 s</button><button data-s="2">2 s</button></span></div>
+          <div class="segrow"><span>edges</span><span class="seg fseg" id="flat-feather"><button data-f="0">hard</button><button data-f="0.08">soft</button><button data-f="0.25">softer</button></span></div>
+          <div class="segrow"><span>first <kbd>⇧N</kbd></span><span class="seg fseg" id="flat-order" data-learn="flat.order"><button data-o="nearest">nearest</button><button data-o="newest">newest</button><button data-o="oldest">oldest</button></span></div>
+          <div class="segrow"><span>year <kbd>Y</kbd></span><span class="seg fseg" id="flat-year" data-learn="flat.year.next"></span></div>
+          <div class="segrow"><span>camera <kbd>X</kbd></span><span class="seg fseg" id="flat-kind" data-learn="flat.kind.next"></span></div>
+          <h3 class="sub">their look</h3>
+          <div class="row"><span>brightness</span><input type="range" id="flat-brightness" min="0" max="3" step="0.01"><span class="v" id="flat-brightness-val"></span></div>
+          <div class="row"><span>contrast</span><input type="range" id="flat-contrast" min="0" max="3" step="0.01"><span class="v" id="flat-contrast-val"></span></div>
+          <div class="row"><span>saturation</span><input type="range" id="flat-saturation" min="0" max="3" step="0.01"><span class="v" id="flat-saturation-val"></span></div>
+          <div class="row"><span>hue</span><input type="range" id="flat-hue" min="0" max="360" step="1"><span class="v" id="flat-hue-val"></span></div>
+          <div class="row"><span>tint</span><input type="range" id="flat-tint" min="0" max="1" step="0.01"><span class="v" id="flat-tint-val"></span></div>
+          <div class="segrow"><span>tint colour</span><span class="inline"><input type="color" id="flat-colour" value="#ff8c33"><button id="flat-look-reset" class="small" title="the flat photos' look back to as they are">reset look</button></span></div>
+          <div class="segrow"><span>older photos <kbd>A</kbd></span><span class="seg fseg" id="flat-age" data-learn="flat.age"><button data-a="off">as is</button><button data-a="fainter">fainter</button><button data-a="sepia">sepia</button><button data-a="both">both</button></span></div>
+          <div class="segrow"><span>fully at <kbd>⇧A</kbd></span><span class="seg fseg" id="flat-span"><button data-y="5">5 y older</button><button data-y="10">10 y</button><button data-y="20">20 y</button></span></div>
+          <p class="note">Up to 6 at once, fading in and out as you move. Their look is theirs alone; the effects (right) act on the whole picture. The age rule compares each flat photo with layer A's 360° photo: as old or newer, as is; older, more so.</p>
+        </div>
+      </div>
     </div>
   </aside>
 
@@ -298,6 +325,11 @@
         <tr><td>P</td><td>show / hide the places row</td></tr>
         <tr><td>Shift+1–9</td><td>looks</td></tr>
         <tr><td>[ ]</td><td>previous / next blend mode</td></tr>
+        <tr><td>N · Shift+N</td><td>flat photos on / off · which first: nearest → newest → oldest</td></tr>
+        <tr><td>J · Shift+J</td><td>more / fewer flat photos at once (1–6)</td></tr>
+        <tr><td>E · Shift+E</td><td>flat photos bigger / smaller: .1×, .5×, real size, 1.5×, 2×, 3×, 4×</td></tr>
+        <tr><td>Y · X</td><td>flat photos from one year · one kind of camera, each found here in turn (Shift: back)</td></tr>
+        <tr><td>A · Shift+A</td><td>older flat photos: as is → fainter → sepia → both · fully at 5 / 10 / 20 years older</td></tr>
         <tr><td>T · B</td><td>tap tempo · lock photo changes to the tempo</td></tr>
         <tr><td>− = · , .</td><td>BPM down/up (Shift: by 5) · fewer/more steps per beat</td></tr>
         <tr><td>C</td><td>clock: internal ↔ follow an external MIDI clock (its Start/Stop play and pause)</td></tr>

@@ -11,6 +11,7 @@
 /* global maplibregl */
 import { readToken, makeGraph, distance, bearing, Run, TILES, imagesNearFromTiles } from '../lib/mapillary.js';
 import { SLOTS, MixRenderer, camera, BLEND_MODES } from './renderer.js';
+import { FLAT_FIELDS, kindOf, KINDS, SCALES, LOOK0, AGE_RULES, AGE_SPANS } from '../lib/flat-photos.js';
 
 const $ = (s) => document.querySelector(s);
 const status = (t, err = false) => { $('#status').textContent = t; $('#status').classList.toggle('error', err); };
@@ -26,7 +27,6 @@ const PLACES = [
   { name: 'Damrak, Amsterdam', sequence: '5PdzocTZRWKYgIOiCISkqw', image: '138034695007273' },
   { name: 'Esplanadi, Helsinki', sequence: '9Ky2wUuBxCiUXwOyDKAcj6', image: '586951882181992' },
 ];
-const FLAT_FIELDS = 'id,sequence,geometry,computed_geometry,computed_rotation,computed_compass_angle,compass_angle,camera_type,camera_parameters,width,height,captured_at,make,model,thumb_1024_url';
 
 const token = await readToken();
 if (!token) status('No Mapillary token: start the local server (npm start) so config.local.json is found.', true);
@@ -186,27 +186,8 @@ const where = (d) => {
   return { lng: g.coordinates[0], lat: g.coordinates[1] };
 };
 
-// Which flat photos: a year, a kind of camera (from Mapillary's make, model and lens).
-// Fisheye goes by the lens whatever the make (GoPros and dashcams often are).
-const PHONE = /apple|samsung|onepl|xiaomi|redmi|huawei|honor|oppo|vivo|realme|google|lge|motorola|nokia|hmd|fairphone|htc|asus|zte|meizu|sony mobile/;
-const ACTION = /gopro|xiaoyi|yi tech|blackvue|garmin|nextbase|viofo|thinkware|insta360|dji|sjcam|akaso|transcend|lytx|nexar|mobileye|cobra|rexing|vantrue/;
-function kindOf(d) {
-  if (d._kind) return d._kind;
-  const mk = (d.make || '').trim().toLowerCase();
-  const md = (d.model || '').trim();
-  let k = 'camera';
-  if (/fisheye/.test(d.camera_type || '')) k = 'fisheye';
-  else if (!mk || mk === 'none') k = 'unknown';
-  else if (ACTION.test(mk)) k = 'action';
-  else if (PHONE.test(mk) || /xperia|^[A-Z]\d{4}$/.test(md)) k = 'phone'; // Sony phones: D6603 etc.
-  return (d._kind = k);
-}
-const KINDS = { any: 'any camera', phone: 'phone', action: 'action / dash cam', fisheye: 'fisheye', camera: 'camera', unknown: 'unknown' };
-const SCALES = [0.1, 0.5, 1, 1.5, 2, 3, 4];
-const LOOK0 = { brightness: 1, contrast: 1, saturation: 1, hue: 0, tint: 0, tint_r: 1, tint_g: 0.55, tint_b: 0.2 };
+// Which flat photos: a year, a kind of camera (kindOf, in ../lib/flat-photos.js).
 S.look = { ...LOOK0 };
-const AGE_RULES = ['off', 'fainter', 'sepia', 'both'];
-const AGE_SPANS = [5, 10, 20];
 // How old a flat photo is for the age rule: 0 (the 360° photo's age or newer) to 1 (ageSpan
 // years older, or more).
 const YEAR_MS = 365.25 * 864e5;

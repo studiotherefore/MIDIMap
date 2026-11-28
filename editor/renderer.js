@@ -2,6 +2,16 @@
 // and blends them per pixel. Each layer keeps its previous and current photo so
 // frame changes can cut hard (stutter) or dissolve. Every photo is turned by its
 // own compass angle, so both layers face the same real-world direction.
+//
+// Then the flat photos layer (experiment 5's "anchored"): up to 8 flat photos, each
+// drawn inside the view where its camera pointed, through its own lens, with their own
+// look and the age rule, blended over A + B. All in this one pass, so the effects chain
+// after it, the output and video recordings get them at no extra cost.
+
+import { FLAT_GLSL } from '../experiments/lib/flat-photos.js';
+
+export const SLOTS = 8; // flat photos at once, counting those fading out (6 wanted + 2)
+const S8 = Array.from({ length: SLOTS }, (_, i) => i);
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -20,6 +30,19 @@ uniform float uTanHalf, uAspect;
 uniform int uMode;
 uniform float uMix, uHasB;
 const float PI = 3.14159265;
+// Flat photos: textures, our world -> camera, lens (focal, k1, k2, fisheye), (size x, size y,
+// weight), how far off-axis (the corners), age 0..1. Then the layer's own settings.
+uniform sampler2D ${S8.map((i) => `uF${i}`).join(', ')};
+uniform mat3 uFR[${SLOTS}];
+uniform vec4 uFP[${SLOTS}];
+uniform vec3 uFS[${SLOTS}];
+uniform float uFL[${SLOTS}];
+uniform float uFA[${SLOTS}];
+uniform float uHasF, uFMix, uScale, uFeather;
+uniform int uFBlend;
+uniform vec4 uLook;
+uniform vec4 uTint;
+uniform vec2 uAgeRule;
 
 // World direction -> position in an equirectangular photo whose centre faces 'yaw'.
 vec2 equi(vec3 d, float yaw) {
@@ -42,6 +65,15 @@ vec3 blend(vec3 a, vec3 b, int m) {
   if (m == 7) return a + b - 2.0 * a * b;    // exclusion
   return b;                                  // 0: crossfade
 }
+${FLAT_GLSL}
+vec4 flatPhoto(int i, vec3 d) {
+  if (uFS[i].z <= 0.0) return vec4(0.0); // an empty slot: skip the lens maths
+  vec2 uv;
+  vec3 col;
+${S8.map((i) => `  ${i ? 'else ' : ''}if (i == ${i}) { uv = project(d, uFR[${i}], uFP[${i}], uFS[${i}], uFL[${i}], uScale); col = texture(uF${i}, uv).rgb; }`).join('\n')}
+  else return vec4(0.0);
+  return vec4(grade(col, uFA[i]), edge(uv) * uFS[i].z * ageAlpha(uFA[i]));
+}
 
 void main() {
   vec3 d = normalize(uView * vec3(vNdc.x * uTanHalf * uAspect, vNdc.y * uTanHalf, -1.0));
@@ -50,6 +82,13 @@ void main() {
   if (uHasB > 0.5) {
     vec3 b = layer(uB0, uB1, uYaw.z, uYaw.w, uBT, d);
     col = mix(a, blend(a, b, uMode), uMix);
+  }
+  if (uHasF > 0.5) {
+    // Each photo keeps its slot while it shows (no re-uploads as the order changes).
+    for (int i = ${SLOTS - 1}; i >= 0; i--) {
+      vec4 f = flatPhoto(i, d);
+      if (f.a > 0.0) col = mix(col, blend(col, f.rgb, uFBlend), f.a * uFMix);
+    }
   }
   outColor = vec4(col, 1.0);
 }`;
@@ -64,9 +103,14 @@ export class PanoBlend {
     this.gl = gl;
     this.prog = this._program(VERT, FRAG);
     this.u = {};
-    for (const n of ['uA0', 'uA1', 'uB0', 'uB1', 'uAT', 'uBT', 'uYaw', 'uView', 'uTanHalf', 'uAspect', 'uMode', 'uMix', 'uHasB']) {
+    for (const n of ['uA0', 'uA1', 'uB0', 'uB1', 'uAT', 'uBT', 'uYaw', 'uView', 'uTanHalf', 'uAspect', 'uMode', 'uMix', 'uHasB',
+      ...S8.map((i) => `uF${i}`), 'uHasF', 'uFMix', 'uScale', 'uFeather', 'uFBlend', 'uLook', 'uTint', 'uAgeRule']) {
       this.u[n] = gl.getUniformLocation(this.prog, n);
     }
+    for (const n of ['uFR', 'uFP', 'uFS', 'uFL', 'uFA']) this.u[n] = gl.getUniformLocation(this.prog, `${n}[0]`);
+    // Flat photos: a texture per slot (clamped, not wrapped round like a panorama).
+    this.flats = S8.map(() => ({ tex: this._texture(false), img: null, cam: null, weight: 0, age: 0 }));
+    this.flatLook = null;
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -115,6 +159,26 @@ export class PanoBlend {
     this.layers[name].has = false;
   }
 
+  // A flat photo in a slot: { img, cam (from camera()), weight 0..1 (fading), age 0..1 }, or null.
+  setFlat(slot, flat) {
+    const F = this.flats[slot];
+    if (!flat) { F.cam = null; F.img = null; F.weight = 0; return; }
+    if (F.img !== flat.img) {
+      const gl = this.gl;
+      gl.bindTexture(gl.TEXTURE_2D, F.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, flat.img);
+      F.img = flat.img;
+    }
+    F.cam = flat.cam;
+    F.weight = flat.weight ?? 1;
+    F.age = flat.age ?? 0;
+  }
+
+  // The flat photos layer's settings: { on, mix, blend, scale, feather, look, fainter, sepia }, or null (off).
+  setFlatLook(f) {
+    this.flatLook = f;
+  }
+
   // view: { yaw, pitch, fov } in degrees; blend: { mode, mix }; dissolveMs: 0 = hard cut.
   // target: optional { fbo, w, h } to draw off screen (e.g. into an effects chain).
   render({ yaw, pitch, fov }, { mode, mix }, dissolveMs, target = null) {
@@ -151,18 +215,56 @@ export class PanoBlend {
     gl.uniform1i(this.u.uMode, mode);
     gl.uniform1f(this.u.uMix, mix);
     gl.uniform1f(this.u.uHasB, b.has ? 1 : 0);
+    this._flatUniforms();
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return a.has;
   }
 
-  _texture() {
+  _flatUniforms() {
+    const gl = this.gl;
+    const f = this.flatLook;
+    const on = !!f?.on && this.flats.some((F) => F.cam && F.weight > 0);
+    gl.uniform1f(this.u.uHasF, on ? 1 : 0);
+    if (!on) return;
+    const R = new Float32Array(9 * SLOTS);
+    const P = new Float32Array(4 * SLOTS);
+    const S = new Float32Array(3 * SLOTS);
+    const L = new Float32Array(SLOTS);
+    const A = new Float32Array(SLOTS);
+    this.flats.forEach((F, i) => {
+      gl.activeTexture(gl.TEXTURE4 + i);
+      gl.bindTexture(gl.TEXTURE_2D, F.tex);
+      gl.uniform1i(this.u[`uF${i}`], 4 + i);
+      if (!F.cam || !F.weight) return; // weight 0: the shader skips it
+      R.set(F.cam.toCam, i * 9);
+      P.set([F.cam.focal, F.cam.k1, F.cam.k2, F.cam.fisheye ? 1 : 0], i * 4);
+      S.set([F.cam.sx, F.cam.sy, F.weight], i * 3);
+      L[i] = F.cam.limit;
+      A[i] = F.age;
+    });
+    gl.uniformMatrix3fv(this.u.uFR, false, R);
+    gl.uniform4fv(this.u.uFP, P);
+    gl.uniform3fv(this.u.uFS, S);
+    gl.uniform1fv(this.u.uFL, L);
+    gl.uniform1fv(this.u.uFA, A);
+    gl.uniform1f(this.u.uFMix, f.mix);
+    gl.uniform1i(this.u.uFBlend, f.blend);
+    gl.uniform1f(this.u.uScale, f.scale);
+    gl.uniform1f(this.u.uFeather, f.feather);
+    const k = f.look;
+    gl.uniform4f(this.u.uLook, k.brightness, k.contrast, k.saturation, k.hue);
+    gl.uniform4f(this.u.uTint, k.tint_r, k.tint_g, k.tint_b, k.tint);
+    gl.uniform2f(this.u.uAgeRule, f.fainter ? 1 : 0, f.sepia ? 1 : 0);
+  }
+
+  _texture(wrap = true) {
     const gl = this.gl;
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     // No mipmaps: they'd show a seam where the panorama wraps round.
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0]));
     return tex;

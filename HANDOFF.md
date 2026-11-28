@@ -31,8 +31,9 @@ removed at the author's request.
 **Also to try next for experiment 5's A (the author asked to keep these):**
 3. ~~Choose which flat photos appear~~: done 2026-11-28 (O newest/oldest,
    Y year, K camera kind; see CLAUDE.md).
-4. Bring A into the editor as a layer, so it gets the effects, takes, MIDI,
-   video recording and the Mac app's output.
+4. ~~Bring A into the editor as a layer~~: done 2026-11-28, as its own "flat
+   photos" layer (N), with the effects, takes, MIDI, video and the output
+   (see CLAUDE.md, "Flat photos layer").
 
 ## State at handoff
 
