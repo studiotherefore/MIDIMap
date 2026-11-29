@@ -383,8 +383,9 @@ stay frozen (experiment 3 started as a copy of 2).
   only fades them (same photos, verified). Takes: `flat.*` / `flat.look.*` keys,
   lane "flat photos" (`LANE_ORDER`). Projects: `flats` (missing = defaults).
   Mapillary only: greyed out with Street View. 31 checks (`tests/editor/flats.mjs`).
-  Not brought over: face the photos (F/G in experiment 5; would fight follow /
-  hold the sun).
+  Not brought over, by the author's choice (2026-11-29: "don't think I'll use
+  that"): face the photos (F/G in experiment 5; would also fight follow / hold
+  the sun). It stays in experiment 5 only; don't add it unless asked.
 - Verified 2026-10-01 with Playwright: 42 parity checks (keys, mouse, fake
   MiniLab, learn, looks with a faked API, output mirroring, recording), the
   clock and kick timing tests.

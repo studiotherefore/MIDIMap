@@ -35,6 +35,10 @@ removed at the author's request.
    photos" layer (N), with the effects, takes, MIDI, video and the output
    (see CLAUDE.md, "Flat photos layer").
 
+**Noted, not to build:** "face the photos" (experiment 5's F / G) in the
+editor. The author (2026-11-29): they don't think they'll use it. It stays in
+experiment 5 only.
+
 ## State at handoff
 
 Everything is committed on `main`, pushed to GitHub, and deployed to
